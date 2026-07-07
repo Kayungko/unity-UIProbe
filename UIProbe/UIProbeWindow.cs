@@ -21,6 +21,7 @@ namespace UIProbe
         Adaptor,
         AnimationAutoRepair,
         FilterNodeScanner,
+        ItemIconValidator,
         ResourceDetector,
         Settings,
         About
@@ -56,7 +57,7 @@ namespace UIProbe
         private Tab currentTab { get => navService.Current; set => navService.Current = value; }
         private Vector2 mainScrollPos;
         private Vector2 sidebarScrollPos;
-        private string[] tabNames = new string[] { "运行时拾取", "预制体索引", "界面记录", "历史浏览", "重名检测", "资源引用", "嵌套总览", "图片规范化", "游戏截屏", "富文本生成", "适配助手", "动画修复", "Filter节点排查", "资源使用检测", "设置", "关于" };
+        private string[] tabNames = new string[] { "运行时拾取", "预制体索引", "界面记录", "历史浏览", "重名检测", "资源引用", "嵌套总览", "图片规范化", "游戏截屏", "富文本生成", "适配助手", "动画修复", "Filter节点排查", "Item图标检测", "资源使用检测", "设置", "关于" };
         
         // 统一配置（config 始终指向 configService.Config 同一实例，过渡期供未迁移模块直接访问）
         private ConfigService configService;
@@ -94,6 +95,7 @@ namespace UIProbe
                 new AdaptorModule(configService, navService),
                 new AnimationAutoRepairModule(),
                 new FilterNodeScannerModule(indexService),
+                new ItemIconValidatorModule(configService),
                 new ResourceDetectorModule(),
                 new SettingsModule(configService),
                 new AboutModule(),
@@ -131,6 +133,7 @@ namespace UIProbe
             modules.OfType<ImageNormalizerModule>().First().Apply();
             modules.OfType<AdaptorModule>().First().Apply();
             modules.OfType<AnimationAutoRepairModule>().First().Apply();
+            modules.OfType<ItemIconValidatorModule>().First().Apply();
 
             // 注册全局更新回调，使拾取功能在窗口未激活时也能工作
             EditorApplication.update -= OnEditorUpdate;
@@ -148,6 +151,7 @@ namespace UIProbe
             modules.OfType<ImageNormalizerModule>().First().Collect();
             modules.OfType<AdaptorModule>().First().Collect();
             modules.OfType<AnimationAutoRepairModule>().First().Collect();
+            modules.OfType<ItemIconValidatorModule>().First().Collect();
             modules.OfType<PickerModule>().First().Collect();
             modules.OfType<SettingsModule>().First().Collect();
             configService?.Save();

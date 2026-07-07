@@ -1,0 +1,151 @@
+<title>Item 图标检测报告 - 2026-06-30 18:21</title>
+
+<callout emoji="❗" background-color="light-red" border-color="red">
+  <h2>结论先看</h2>
+  <p>本次扫描共发现 <b>1793</b> 条问题，其中 <span text-color="red"><b>386 条 Error（21.5%）</b></span>，<span text-color="orange"><b>1407 条 Warning（78.5%）</b></span>。当前最需要优先处理的是 <b>TableOnly 385 条</b> 和 <b>MissingIconColumn 1 条</b>，这两类更容易在打包阶段变成阻断。</p>
+</callout>
+
+<grid>
+  <column width-ratio="0.25"><callout emoji="📌" background-color="light-blue" border-color="blue"><p>问题总数</p><h1>1793</h1></callout></column>
+  <column width-ratio="0.25"><callout emoji="❌" background-color="light-red" border-color="red"><p>Error</p><h1>386</h1><p>21.5%</p></callout></column>
+  <column width-ratio="0.25"><callout emoji="⚠️" background-color="light-yellow" border-color="yellow"><p>Warning</p><h1>1407</h1><p>78.5%</p></callout></column>
+  <column width-ratio="0.25"><callout emoji="📝" background-color="light-gray" border-color="gray"><p>来源报告</p><p>ItemIconCheck_Report_20260630_182134.csv</p></callout></column>
+</grid>
+
+<h1>一、问题分布</h1>
+<whiteboard type="mermaid">
+pie showData
+    "DuplicateTableKey" : 1081
+    "TableOnly" : 385
+    "AssetOnly" : 326
+    "MissingIconColumn" : 1
+</whiteboard>
+
+<whiteboard type="mermaid">
+pie showData
+    "Warning" : 1407
+    "Error" : 386
+</whiteboard>
+
+<table>
+  <thead><tr><th background-color="light-gray">问题类型</th><th background-color="light-gray">数量</th><th background-color="light-gray">占比</th><th background-color="light-gray">汇报解释</th></tr></thead>
+  <tbody>
+<tr><td>DuplicateTableKey</td><td>1081</td><td>60.3%</td><td>一图多配，可能是合法复用，也可能影响维护</td></tr>
+<tr><td>TableOnly</td><td>385</td><td>21.5%</td><td>表格记录存在但资源缺失，打包风险最高</td></tr>
+<tr><td>AssetOnly</td><td>326</td><td>18.2%</td><td>资源存在但表格无记录，建议清理或确认保留</td></tr>
+<tr><td>MissingIconColumn</td><td>1</td><td>0.1%</td><td>检测配置或表结构不一致</td></tr>
+  </tbody>
+</table>
+
+<h1>二、核心风险判断</h1>
+<callout emoji="❌" background-color="light-red" border-color="red">
+  <p><b>打包阻断优先级：</b>先处理 Error，再处理 Warning。Error 里 TableOnly 表示表格引用了图标但原图/Low 图未被检测到；MissingIconColumn 表示有表格没有按配置找到目标图片列。</p>
+</callout>
+<ul>
+  <li><b>ItemEquipment.xlsx 配置疑点：</b>报告显示正在寻找“卷起后ICON路径”，但当前需求口径是 ItemEquipment.xlsx 使用 <code>sMiniIcons</code> 列。建议先确认工具配置是否仍停留在旧列名，否则该表会被误判为缺失列。</li>
+  <li><b>Item.xlsx 起始行疑点：</b>错误样例里出现 <code>sIcons</code>、<code>string</code> 被当作图标路径，说明表头/字段类型行可能被扫描进数据区。建议增加“数据起始行”或自动跳过类型行规则。</li>
+  <li><b>范围口径疑点：</b>TableOnly 前缀里包含 Atlas_Item_Skin、Atlas_Advanced_Item、Atlas_HeadIcon 等，若本次汇报只聚焦对比路径规则，应在工具里勾选“只显示对比路径资源核对结果”后再导出汇报版。</li>
+</ul>
+
+<h1>三、规则与资源范围影响</h1>
+<h2>对比规则命中 Top</h2>
+<table>
+  <thead><tr><th background-color="light-gray">规则</th><th background-color="light-gray">问题数</th><th background-color="light-gray">占全部问题</th></tr></thead>
+  <tbody>
+<tr><td>Atlas_Item</td><td>281</td><td>15.7%</td></tr>
+<tr><td>Atlas_Item_2</td><td>25</td><td>1.4%</td></tr>
+<tr><td>Atlas_Item_5</td><td>16</td><td>0.9%</td></tr>
+<tr><td>Atlas_Item_3</td><td>4</td><td>0.2%</td></tr>
+  </tbody>
+</table>
+
+<h2>图标路径前缀 Top</h2>
+<table>
+  <thead><tr><th background-color="light-gray">图标路径前缀</th><th background-color="light-gray">问题数</th><th background-color="light-gray">占全部问题</th></tr></thead>
+  <tbody>
+<tr><td>Atlas_Item</td><td>504</td><td>28.1%</td></tr>
+<tr><td>Atlas_Equip_Blueprint</td><td>440</td><td>24.5%</td></tr>
+<tr><td>Atlas_Item_Skin</td><td>212</td><td>11.8%</td></tr>
+<tr><td>Atlas_AAll_NoPack</td><td>69</td><td>3.8%</td></tr>
+<tr><td>Atlas_Advanced_Item</td><td>64</td><td>3.6%</td></tr>
+<tr><td>Atlas_HeadIcon</td><td>51</td><td>2.8%</td></tr>
+<tr><td>Atlas_HeroHead</td><td>44</td><td>2.5%</td></tr>
+<tr><td>Atlas_Weapon_Boost</td><td>31</td><td>1.7%</td></tr>
+<tr><td>Atlas_Emoji</td><td>18</td><td>1%</td></tr>
+<tr><td>Atlas_CommonIcon</td><td>12</td><td>0.7%</td></tr>
+  </tbody>
+</table>
+
+<h2>TableOnly 路径前缀 Top</h2>
+<table>
+  <thead><tr><th background-color="light-gray">路径前缀</th><th background-color="light-gray">TableOnly 数量</th></tr></thead>
+  <tbody>
+<tr><td>Atlas_Item_Skin</td><td>163</td></tr>
+<tr><td>Atlas_Advanced_Item</td><td>59</td></tr>
+<tr><td>Atlas_HeadIcon</td><td>49</td></tr>
+<tr><td>Atlas_AAll_NoPack</td><td>35</td></tr>
+<tr><td>Atlas_HeroHead</td><td>27</td></tr>
+<tr><td>Atlas_Item</td><td>15</td></tr>
+<tr><td>Atlas_Emoji</td><td>14</td></tr>
+<tr><td>Atlas_MiniGames</td><td>10</td></tr>
+<tr><td>Atlas_CommonIcon</td><td>10</td></tr>
+<tr><td>Atlas_Weapon_Boost</td><td>1</td></tr>
+  </tbody>
+</table>
+
+<h1>四、重复 Key 与存量资源提示</h1>
+<callout emoji="⚠️" background-color="light-yellow" border-color="yellow">
+  <p><b>DuplicateTableKey 共 1081 条，占 60.3%。</b>这类通常不一定立即导致打包失败，但会降低维护可读性；如果同一个图标被大量重复复用，需要确认是否为设计需求。</p>
+</callout>
+<table>
+  <thead><tr><th background-color="light-gray">重复资源 Key</th><th background-color="light-gray">重复次数</th><th background-color="light-gray">样例路径</th></tr></thead>
+  <tbody>
+<tr><td>item_craft_boost_05</td><td>113</td><td>Atlas_Equip_Blueprint/item_craft_boost_05</td></tr>
+<tr><td>item_craft_ult_05</td><td>50</td><td>Atlas_Equip_Blueprint/item_craft_ult_05</td></tr>
+<tr><td>item_buy_weapon_03</td><td>45</td><td>Atlas_Equip_Blueprint/item_buy_weapon_03</td></tr>
+<tr><td>item_508003</td><td>36</td><td>Atlas_Item/item_508003</td></tr>
+<tr><td>item_2020001150</td><td>33</td><td>Atlas_Item/item_2020001150</td></tr>
+<tr><td>item_buy_boost_04</td><td>29</td><td>Atlas_Equip_Blueprint/item_buy_boost_04</td></tr>
+<tr><td>item_100006</td><td>27</td><td>Atlas_Item/item_100006</td></tr>
+<tr><td>item_202002</td><td>24</td><td>Atlas_Item/item_202002</td></tr>
+<tr><td>item_random_print_03</td><td>23</td><td>Atlas_Equip_Blueprint/item_random_print_03</td></tr>
+<tr><td>item_buy_ult_05</td><td>21</td><td>Atlas_Equip_Blueprint/item_buy_ult_05</td></tr>
+  </tbody>
+</table>
+
+<h2>AssetOnly 规则分布</h2>
+<table>
+  <thead><tr><th background-color="light-gray">规则</th><th background-color="light-gray">AssetOnly 数量</th></tr></thead>
+  <tbody>
+<tr><td>Atlas_Item</td><td>281</td></tr>
+<tr><td>Atlas_Item_2</td><td>25</td></tr>
+<tr><td>Atlas_Item_5</td><td>16</td></tr>
+<tr><td>Atlas_Item_3</td><td>4</td></tr>
+  </tbody>
+</table>
+
+<h1>五、Error 样例</h1>
+<table>
+  <thead><tr><th background-color="light-gray">类型</th><th background-color="light-gray">Key</th><th background-color="light-gray">表格</th><th background-color="light-gray">行</th><th background-color="light-gray">图标路径</th><th background-color="light-gray">说明</th></tr></thead>
+  <tbody>
+<tr><td>MissingIconColumn</td><td></td><td></td><td></td><td></td><td>找不到图标路径列：卷起后ICON路径（表格：Assets/Document/ItemEquipment.xlsx）</td></tr>
+<tr><td>TableOnly</td><td>sicons</td><td>Assets/Document/Item.xlsx</td><td>2</td><td>sIcons</td><td>表格新增但原图和 Low 图都不存在：sIcons</td></tr>
+<tr><td>TableOnly</td><td>string</td><td>Assets/Document/Item.xlsx</td><td>3</td><td>string</td><td>表格新增但原图和 Low 图都不存在：string</td></tr>
+<tr><td>TableOnly</td><td>item_1</td><td>Assets/Document/Item.xlsx</td><td>4</td><td>Atlas_Item/item_1</td><td>表格新增但原图和 Low 图都不存在：Atlas_Item/item_1</td></tr>
+<tr><td>TableOnly</td><td>item_2</td><td>Assets/Document/Item.xlsx</td><td>5</td><td>Atlas_Item/item_2</td><td>表格新增但原图和 Low 图都不存在：Atlas_Item/item_2</td></tr>
+<tr><td>TableOnly</td><td>item_3</td><td>Assets/Document/Item.xlsx</td><td>6</td><td>Atlas_Item/item_3</td><td>表格新增但原图和 Low 图都不存在：Atlas_Item/item_3</td></tr>
+<tr><td>TableOnly</td><td>item_4</td><td>Assets/Document/Item.xlsx</td><td>7</td><td>Atlas_Item/item_4</td><td>表格新增但原图和 Low 图都不存在：Atlas_Item/item_4</td></tr>
+<tr><td>TableOnly</td><td>hero_101_1</td><td>Assets/Document/Item.xlsx</td><td>8</td><td>Atlas_HeroHead/hero_101_1</td><td>表格新增但原图和 Low 图都不存在：Atlas_HeroHead/hero_101_1</td></tr>
+  </tbody>
+</table>
+
+<h1>六、建议处理顺序</h1>
+<checkbox done="false">先把 ItemEquipment.xlsx 的检测列从旧口径核对到 <code>sMiniIcons</code>，重新导出一次报告，避免错误统计被配置问题污染。</checkbox>
+<checkbox done="false">为 Item.xlsx 增加或确认数据起始行，过滤 <code>sIcons</code>、<code>string</code> 这类字段说明/类型行。</checkbox>
+<checkbox done="false">只按对比路径规则导出一份汇报口径报告，用于确认 Atlas_Item 系列实际阻断量。</checkbox>
+<checkbox done="false">对 TableOnly 做资源补齐或表格回滚确认；对 AssetOnly 做资源清理/保留确认。</checkbox>
+<checkbox done="false">对高频 DuplicateTableKey 做抽样复核，区分“合法复用”和“误填图标”。</checkbox>
+
+<h1>七、数据来源与边界</h1>
+<p>来源 CSV：<code>F:\SGame工作内容\UIProbe\UIProbe\CSV_Exports\ItemIconChecks\ItemIconCheck_Report_20260630_182134.csv</code></p>
+<p>报告生成时间：2026-06-30 18:21 后基于导出文件静态分析。本文档不直接修改 Unity 工具配置，也不替代最新扫描结果；若工具规则调整，应重新扫描并更新本报告。</p>

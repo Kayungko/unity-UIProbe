@@ -69,6 +69,7 @@ namespace UIProbe
         private int                normalizerLockHeight   = 512;    // 锁高模式
         private bool               normalizerNoUpscale    = false;  // 仅缩小
         private int                normalizerMaxDimension = 0;      // 最大边长（0=不限）
+        private const int          NormalizerScaleSizeMultiple = 4;  // 百分比缩放结果向上补齐到 4 的整数倍
         
         /// <summary>
         /// 绘制图片工具标签页（含子标签：规范化 / 批量命名）
@@ -200,9 +201,8 @@ namespace UIProbe
                     GUILayout.EndHorizontal();
                     if (_sample != null)
                     {
-                        int pw = Mathf.Max(1, Mathf.RoundToInt(_sample.Width  * normalizerScalePercent / 100f));
-                        int ph = Mathf.Max(1, Mathf.RoundToInt(_sample.Height * normalizerScalePercent / 100f));
-                        EditorGUILayout.HelpBox($"示例（{_sample.Width}×{_sample.Height}）  →  {pw}×{ph}", MessageType.None);
+                        var (pw, ph) = ComputeTarget(_sample.Width, _sample.Height);
+                        EditorGUILayout.HelpBox($"示例（{_sample.Width}×{_sample.Height}）  →  {pw}×{ph}（向上补齐到 4 的整数倍）", MessageType.None);
                     }
                     break;
 
@@ -281,12 +281,15 @@ namespace UIProbe
             EditorGUI.BeginDisabledGroup(normalizerProcessing);
             normalizerOverwrite = EditorGUILayout.Toggle("覆盖原文件", normalizerOverwrite);
             
-            EditorGUI.BeginDisabledGroup(normalizerOverwrite);
             GUILayout.BeginHorizontal();
             EditorGUILayout.LabelField("文件名后缀:", GUILayout.Width(80));
             normalizerNamingSuffix = EditorGUILayout.TextField(normalizerNamingSuffix);
             GUILayout.EndHorizontal();
-            EditorGUI.EndDisabledGroup();
+            EditorGUILayout.HelpBox(
+                normalizerOverwrite
+                    ? "当前为覆盖原文件模式：后缀非空时会把源文件改名为“原文件名 + 后缀 + 原扩展名”，并写入处理后的图片。"
+                    : "当前为生成新文件模式：输出文件名 = 原文件名 + 后缀 + 原扩展名。",
+                MessageType.None);
             EditorGUI.EndDisabledGroup();
             
             GUILayout.EndVertical();
@@ -308,6 +311,13 @@ namespace UIProbe
             if (GUILayout.Button($"开始处理 ({selectedCount} 张)", GUILayout.Height(30)))
             {
                 StartNormalizerProcessing();
+            }
+            EditorGUI.EndDisabledGroup();
+
+            EditorGUI.BeginDisabledGroup(selectedCount == 0 || normalizerProcessing || string.IsNullOrEmpty(normalizerNamingSuffix));
+            if (GUILayout.Button("去除后缀", GUILayout.Height(30), GUILayout.Width(90)))
+            {
+                StartNormalizerSuffixRemoval();
             }
             EditorGUI.EndDisabledGroup();
 
@@ -563,7 +573,182 @@ namespace UIProbe
                 }
             }
 
+            if (normalizerSizeMode == NormalizerSizeMode.Percentage)
+            {
+                outW = RoundUpToMultiple(outW, NormalizerScaleSizeMultiple);
+                outH = RoundUpToMultiple(outH, NormalizerScaleSizeMultiple);
+            }
+
             return (outW, outH);
+        }
+
+        private int RoundUpToMultiple(int value, int multiple)
+        {
+            value = Mathf.Max(1, value);
+            if (multiple <= 1) return value;
+
+            int remainder = value % multiple;
+            return remainder == 0 ? value : value + multiple - remainder;
+        }
+
+        private string GetNormalizerOutputPath(string sourcePath, bool overwrite, string namingSuffix)
+        {
+            if (overwrite && string.IsNullOrEmpty(namingSuffix))
+                return sourcePath;
+
+            return Path.Combine(
+                Path.GetDirectoryName(sourcePath),
+                Path.GetFileNameWithoutExtension(sourcePath) + namingSuffix + Path.GetExtension(sourcePath));
+        }
+
+        private string ValidateNormalizerRenameTargets(List<NormalizerImageItem> selectedItems, string namingSuffix)
+        {
+            if (namingSuffix.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                return $"文件名后缀包含非法字符：{namingSuffix}";
+
+            var targetMap = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
+            foreach (var item in selectedItems)
+            {
+                string targetPath = GetNormalizerOutputPath(item.Path, true, namingSuffix);
+                if (AreSamePath(item.Path, targetPath))
+                    continue;
+
+                if (targetMap.TryGetValue(targetPath, out string existingSource))
+                {
+                    return "多个源文件会输出到同一个目标文件：\n"
+                        + $"{Path.GetFileName(existingSource)}\n"
+                        + $"{Path.GetFileName(item.Path)}\n"
+                        + $"目标：{Path.GetFileName(targetPath)}";
+                }
+                targetMap[targetPath] = item.Path;
+
+                if (File.Exists(targetPath))
+                {
+                    return "目标文件已存在，为避免覆盖其它图片，请先改后缀或处理已有文件：\n"
+                        + targetPath;
+                }
+
+                string targetMetaPath = targetPath + ".meta";
+                if (File.Exists(targetMetaPath))
+                {
+                    return "目标 .meta 文件已存在，为避免覆盖其它资源元数据，请先处理已有文件：\n"
+                        + targetMetaPath;
+                }
+            }
+
+            return null;
+        }
+
+        private bool ApplyNormalizerSourceReplacement(string sourcePath, string outputPath)
+        {
+            if (AreSamePath(sourcePath, outputPath))
+                return true;
+
+            try
+            {
+                string sourceMetaPath = sourcePath + ".meta";
+                string outputMetaPath = outputPath + ".meta";
+                if (File.Exists(sourceMetaPath))
+                    File.Copy(sourceMetaPath, outputMetaPath, true);
+
+                if (File.Exists(sourcePath))
+                    File.Delete(sourcePath);
+
+                if (File.Exists(sourceMetaPath))
+                    File.Delete(sourceMetaPath);
+
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError($"[ImageNormalizer] 替换源文件失败: {sourcePath} -> {outputPath}\n{e.Message}");
+                return false;
+            }
+        }
+
+        private bool TryGetNormalizerSuffixRemovalPath(string sourcePath, string namingSuffix, out string targetPath)
+        {
+            targetPath = null;
+            if (string.IsNullOrEmpty(namingSuffix))
+                return false;
+
+            string fileNameNoExt = Path.GetFileNameWithoutExtension(sourcePath);
+            if (!fileNameNoExt.EndsWith(namingSuffix, System.StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            string restoredNameNoExt = fileNameNoExt.Substring(0, fileNameNoExt.Length - namingSuffix.Length);
+            if (string.IsNullOrEmpty(restoredNameNoExt))
+                return false;
+
+            targetPath = Path.Combine(
+                Path.GetDirectoryName(sourcePath),
+                restoredNameNoExt + Path.GetExtension(sourcePath));
+            return !AreSamePath(sourcePath, targetPath);
+        }
+
+        private string ValidateNormalizerSuffixRemovalTargets(List<NormalizerImageItem> selectedItems, string namingSuffix, out int removableCount)
+        {
+            removableCount = 0;
+            var targetMap = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item in selectedItems)
+            {
+                if (!TryGetNormalizerSuffixRemovalPath(item.Path, namingSuffix, out string targetPath))
+                    continue;
+
+                removableCount++;
+
+                if (targetMap.TryGetValue(targetPath, out string existingSource))
+                {
+                    return "多个源文件会改回同一个目标文件：\n"
+                        + $"{Path.GetFileName(existingSource)}\n"
+                        + $"{Path.GetFileName(item.Path)}\n"
+                        + $"目标：{Path.GetFileName(targetPath)}";
+                }
+                targetMap[targetPath] = item.Path;
+
+                if (File.Exists(targetPath))
+                {
+                    return "去除后缀后的目标文件已存在，请先处理已有文件：\n"
+                        + targetPath;
+                }
+
+                string targetMetaPath = targetPath + ".meta";
+                if (File.Exists(targetMetaPath))
+                {
+                    return "去除后缀后的目标 .meta 文件已存在，请先处理已有文件：\n"
+                        + targetMetaPath;
+                }
+            }
+
+            return null;
+        }
+
+        private bool RenameNormalizerFile(string sourcePath, string targetPath)
+        {
+            try
+            {
+                File.Move(sourcePath, targetPath);
+
+                string sourceMetaPath = sourcePath + ".meta";
+                string targetMetaPath = targetPath + ".meta";
+                if (File.Exists(sourceMetaPath))
+                    File.Move(sourceMetaPath, targetMetaPath);
+
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError($"[ImageNormalizer] 去除后缀失败: {sourcePath} -> {targetPath}\n{e.Message}");
+                return false;
+            }
+        }
+
+        private bool AreSamePath(string a, string b)
+        {
+            string fullA = Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string fullB = Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return string.Equals(fullA, fullB, System.StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -640,10 +825,21 @@ namespace UIProbe
                 return;
             }
 
+            string safeNamingSuffix = normalizerNamingSuffix ?? "";
+            if (normalizerOverwrite && !string.IsNullOrEmpty(safeNamingSuffix))
+            {
+                string conflictMessage = ValidateNormalizerRenameTargets(selectedItems, safeNamingSuffix);
+                if (!string.IsNullOrEmpty(conflictMessage))
+                {
+                    EditorUtility.DisplayDialog("文件名冲突", conflictMessage, "确定");
+                    return;
+                }
+            }
+
             // 构建确认对话框中显示的尺寸描述
             string targetSizeDesc;
             if      (normalizerSizeMode == NormalizerSizeMode.Custom)     targetSizeDesc = $"{normalizerTargetWidth}×{normalizerTargetHeight}（固定）";
-            else if (normalizerSizeMode == NormalizerSizeMode.Percentage) targetSizeDesc = $"{normalizerScalePercent:F0}%（各图独立计算）";
+            else if (normalizerSizeMode == NormalizerSizeMode.Percentage) targetSizeDesc = $"{normalizerScalePercent:F0}%（各图独立计算，向上补齐到4的整数倍）";
             else if (normalizerSizeMode == NormalizerSizeMode.LockWidth)  targetSizeDesc = $"宽 {normalizerLockWidth}px（高自动等比）";
             else                                                           targetSizeDesc = $"高 {normalizerLockHeight}px（宽自动等比）";
 
@@ -655,13 +851,18 @@ namespace UIProbe
 
             string noUpscaleNote = normalizerNoUpscale ? "  ·  仅缩小不放大" : "";
             string maxDimNote    = normalizerMaxDimension > 0 ? $"  ·  最大边长 {normalizerMaxDimension}px" : "";
+            string fileOperationDesc = normalizerOverwrite
+                ? (string.IsNullOrEmpty(safeNamingSuffix)
+                    ? "覆盖原文件（不改文件名）"
+                    : $"覆盖原文件并改名（原文件名 + {safeNamingSuffix}）")
+                : $"生成新文件（后缀 {safeNamingSuffix}）";
 
             bool confirmed = EditorUtility.DisplayDialog(
                 "确认处理",
                 $"即将处理 {selectedItems.Count} / {normalizerImageItems.Count} 张图片\n" +
                 $"目标尺寸：{targetSizeDesc}{noUpscaleNote}{maxDimNote}\n" +
                 $"缩放模式：{resizeModeLabel}\n" +
-                $"文件操作：{(normalizerOverwrite ? "覆盖原文件" : "生成新文件（后缀 " + normalizerNamingSuffix + "）")}\n\n" +
+                $"文件操作：{fileOperationDesc}\n\n" +
                 "确认开始处理？",
                 "开始", "取消"
             );
@@ -678,11 +879,7 @@ namespace UIProbe
                 var _item = selectedItems[_i];
                 var (_tw, _th) = ComputeTarget(_item.Width, _item.Height);
 
-                string outputPath = normalizerOverwrite
-                    ? _item.Path
-                    : Path.Combine(
-                        Path.GetDirectoryName(_item.Path),
-                        Path.GetFileNameWithoutExtension(_item.Path) + normalizerNamingSuffix + Path.GetExtension(_item.Path));
+                string outputPath = GetNormalizerOutputPath(_item.Path, normalizerOverwrite, safeNamingSuffix);
 
                 Texture2D _src = ImageNormalizer.LoadTexture(_item.Path);
                 if (_src != null)
@@ -691,7 +888,11 @@ namespace UIProbe
                     UnityEngine.Object.DestroyImmediate(_src);
                     if (_result != null)
                     {
-                        if (ImageNormalizer.SaveTexture(_result, outputPath)) successCount++;
+                        if (ImageNormalizer.SaveTexture(_result, outputPath))
+                        {
+                            if (!normalizerOverwrite || ApplyNormalizerSourceReplacement(_item.Path, outputPath))
+                                successCount++;
+                        }
                         UnityEngine.Object.DestroyImmediate(_result);
                     }
                 }
@@ -712,6 +913,67 @@ namespace UIProbe
             // 如果处理的是项目内文件，刷新 AssetDatabase
             if (normalizerSourceFolder.StartsWith(Application.dataPath))
                 UnityEditor.AssetDatabase.Refresh();
+        }
+
+        private void StartNormalizerSuffixRemoval()
+        {
+            string safeNamingSuffix = normalizerNamingSuffix ?? "";
+            if (string.IsNullOrEmpty(safeNamingSuffix))
+            {
+                EditorUtility.DisplayDialog("提示", "请先填写需要去除的文件名后缀。", "确定");
+                return;
+            }
+
+            var selectedItems = normalizerImageItems.Where(x => x.IsSelected).ToList();
+            if (selectedItems.Count == 0)
+            {
+                EditorUtility.DisplayDialog("提示", "请至少勾选一张图片。", "确定");
+                return;
+            }
+
+            string conflictMessage = ValidateNormalizerSuffixRemovalTargets(selectedItems, safeNamingSuffix, out int removableCount);
+            if (!string.IsNullOrEmpty(conflictMessage))
+            {
+                EditorUtility.DisplayDialog("文件名冲突", conflictMessage, "确定");
+                return;
+            }
+
+            if (removableCount == 0)
+            {
+                EditorUtility.DisplayDialog("提示", $"所选图片文件名都不包含后缀：{safeNamingSuffix}", "确定");
+                return;
+            }
+
+            bool confirmed = EditorUtility.DisplayDialog(
+                "确认去除后缀",
+                $"即将从 {removableCount} / {selectedItems.Count} 张已选图片中去除后缀：{safeNamingSuffix}\n\n"
+                + "该操作只修改文件名，不会重新处理图片内容。确认继续？",
+                "去除", "取消");
+            if (!confirmed) return;
+
+            int successCount = 0;
+            foreach (var item in selectedItems)
+            {
+                if (!TryGetNormalizerSuffixRemovalPath(item.Path, safeNamingSuffix, out string targetPath))
+                    continue;
+
+                if (!RenameNormalizerFile(item.Path, targetPath))
+                    continue;
+
+                item.Path = targetPath;
+                item.FileName = Path.GetFileName(targetPath);
+                successCount++;
+            }
+
+            BuildNormalizerGroups();
+
+            if (normalizerSourceFolder.StartsWith(Application.dataPath))
+                UnityEditor.AssetDatabase.Refresh();
+
+            EditorUtility.DisplayDialog(
+                "完成",
+                $"后缀去除完成！\n成功：{successCount} / {removableCount}",
+                "确定");
         }
         
         /// <summary>

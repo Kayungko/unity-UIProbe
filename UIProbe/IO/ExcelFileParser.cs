@@ -18,7 +18,8 @@ namespace UIProbe
             if (!File.Exists(path))
                 throw new FileNotFoundException("找不到 Excel 文件", path);
 
-            using (var archive = ZipFile.OpenRead(path))
+            using (var fileStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var archive = new ZipArchive(fileStream, ZipArchiveMode.Read))
             {
                 // 1. 读取共享字符串表（Shared Strings）
                 var sharedStrings = ReadSharedStrings(archive);

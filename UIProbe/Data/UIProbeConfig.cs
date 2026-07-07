@@ -165,6 +165,7 @@ namespace UIProbe
         public bool showFilterNodeScanner = true;
         public bool showAnimationAutoRepair = true;
         public bool showRedGoldResourceImporter = true;
+        public bool showItemIconValidator = true;
         public bool showResourceDetector = true;
     }
 
@@ -232,6 +233,7 @@ namespace UIProbe
         public ImageNormalizerConfig imageNormalizer = new ImageNormalizerConfig();
         public BatchRenameConfig batchRename = new BatchRenameConfig();
         public RedGoldResourceImporterConfig redGoldResourceImporter = new RedGoldResourceImporterConfig();
+        public ItemIconValidatorConfig itemIconValidator = new ItemIconValidatorConfig();
         public RecorderConfig recorder = new RecorderConfig();
         public CheckerRulesConfig checkerRules = new CheckerRulesConfig();
         public HelperConfig helper = new HelperConfig();

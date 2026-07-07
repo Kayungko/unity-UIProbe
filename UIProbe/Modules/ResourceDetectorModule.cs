@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using UnityEditor;
 using UnityEngine;
 
@@ -16,8 +17,12 @@ namespace UIProbe
         private ResourceScanner resourceScanner = new ResourceScanner();
         private ScanResult lastScanResult;
         private ScanOptions scanOptions = new ScanOptions();
+        private const int MaxVisibleResourceCount = 300;
 
         private bool isScanningResource = false;
+        private bool resourceScanStopRequested = false;
+        private CancellationTokenSource resourceScanCancellation;
+        private double lastProgressRepaintTime;
         private Vector2 resourceListScrollPos;
         private string resourceSearchFilter = "";
 
@@ -157,36 +162,72 @@ namespace UIProbe
         {
             if (isScanningResource)
             {
-                EditorGUI.ProgressBar(GUILayoutUtility.GetRect(18, 18), resourceScanner.Progress, "扫描中...");
+                string label = resourceScanStopRequested ? "正在停止扫描..." : $"扫描中... {(resourceScanner.Progress * 100f):F0}%";
+                EditorGUI.ProgressBar(GUILayoutUtility.GetRect(18, 18), resourceScanner.Progress, label);
+                EditorGUI.BeginDisabledGroup(resourceScanStopRequested);
                 if (GUILayout.Button("停止扫描"))
                 {
-                    isScanningResource = false;
+                    resourceScanStopRequested = true;
+                    resourceScanCancellation?.Cancel();
                 }
+                EditorGUI.EndDisabledGroup();
             }
             else
             {
+                GUILayout.BeginHorizontal();
                 if (GUILayout.Button("开始扫描", GUILayout.Height(30)))
                 {
                     StartResourceScan();
                 }
+                EditorGUI.BeginDisabledGroup(lastScanResult == null);
+                if (GUILayout.Button("清除扫描结果", GUILayout.Height(30)))
+                {
+                    ClearResourceScanResult();
+                }
+                EditorGUI.EndDisabledGroup();
+                GUILayout.EndHorizontal();
             }
+        }
+
+        private void ClearResourceScanResult()
+        {
+            lastScanResult = null;
+            resourceSearchFilter = "";
+            resourceListScrollPos = Vector2.zero;
+            Window?.Repaint();
         }
 
         private async void StartResourceScan()
         {
+            if (isScanningResource) return;
+
             if (scanOptions.TargetFolders.Count == 0)
             {
                 EditorUtility.DisplayDialog("提示", "请先添加目标文件夹", "确定");
                 return;
             }
 
+            resourceScanCancellation?.Dispose();
+            resourceScanCancellation = new CancellationTokenSource();
+            resourceScanStopRequested = false;
+            lastProgressRepaintTime = 0d;
             isScanningResource = true;
             try
             {
+                CancellationToken token = resourceScanCancellation.Token;
                 lastScanResult = await resourceScanner.ScanAsync(scanOptions, new Progress<float>(p =>
                 {
-                    Window.Repaint();
-                }));
+                    double now = EditorApplication.timeSinceStartup;
+                    if (now - lastProgressRepaintTime >= 0.1d)
+                    {
+                        lastProgressRepaintTime = now;
+                        Window?.Repaint();
+                    }
+                }), token);
+            }
+            catch (OperationCanceledException)
+            {
+                Debug.Log("[UIProbe] 资源扫描已取消。");
             }
             catch (Exception e)
             {
@@ -195,7 +236,10 @@ namespace UIProbe
             finally
             {
                 isScanningResource = false;
-                Window.Repaint();
+                resourceScanStopRequested = false;
+                resourceScanCancellation?.Dispose();
+                resourceScanCancellation = null;
+                Window?.Repaint();
             }
         }
 
@@ -244,13 +288,23 @@ namespace UIProbe
                 // 列表过滤器
                 resourceSearchFilter = EditorGUILayout.TextField("搜索:", resourceSearchFilter);
 
-                // 资源列表
                 resourceListScrollPos = GUILayout.BeginScrollView(resourceListScrollPos);
 
+                int matchedCount = 0;
+                int shownCount = 0;
                 foreach (var res in lastScanResult.Resources)
                 {
-                    if (!string.IsNullOrEmpty(resourceSearchFilter) && !res.AssetName.Contains(resourceSearchFilter))
+                    if (!string.IsNullOrEmpty(resourceSearchFilter) &&
+                        ((res.AssetName ?? "").IndexOf(resourceSearchFilter, StringComparison.OrdinalIgnoreCase) < 0))
+                    {
                         continue;
+                    }
+
+                    matchedCount++;
+                    if (shownCount >= MaxVisibleResourceCount)
+                        continue;
+
+                    shownCount++;
 
                     GUILayout.BeginHorizontal("box");
 
@@ -279,6 +333,11 @@ namespace UIProbe
                     }
 
                     GUILayout.EndHorizontal();
+                }
+
+                if (matchedCount > shownCount)
+                {
+                    EditorGUILayout.HelpBox($"当前匹配 {matchedCount} 条，仅显示前 {shownCount} 条。完整结果请使用导出按钮查看。", MessageType.Info);
                 }
 
                 GUILayout.EndScrollView();

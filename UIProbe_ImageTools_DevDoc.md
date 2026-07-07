@@ -148,14 +148,14 @@ internal class NormalizerSizeGroup
 | `normalizerSizeMode` | NormalizerSizeMode | 当前缩放方式 |
 | `normalizerTargetWidth/Height` | int | Custom 模式目标尺寸 |
 | `normalizerForceSquare` | bool | Custom 模式正方形锁定 |
-| `normalizerScalePercent` | float | Percentage 模式缩放比（1~400） |
+| `normalizerScalePercent` | float | Percentage 模式缩放比（1~400）；计算结果会向上补齐到 4 的整数倍 |
 | `normalizerLockWidth/Height` | int | LockWidth / LockHeight 目标值 |
 | `normalizerNoUpscale` | bool | 仅缩小，不放大 |
 | `normalizerMaxDimension` | int | 最大边长限制（0=不限） |
 | `normalizerResizeMode` | ResizeMode | 内容缩放模式（Expand/Fit/Fill/Stretch） |
 | `normalizerAlignment` | ContentAlignment | 对齐方式（仅 Expand 模式生效） |
-| `normalizerOverwrite` | bool | 覆盖原文件或生成新文件 |
-| `normalizerNamingSuffix` | string | 新文件后缀（覆盖关闭时使用） |
+| `normalizerOverwrite` | bool | 覆盖源文件；后缀非空时会将源文件改名为带后缀的新文件 |
+| `normalizerNamingSuffix` | string | 输出文件名后缀；覆盖模式与生成新文件模式都会参与命名 |
 | `normalizerImageItems` | List\<NormalizerImageItem\> | 扫描结果平铺列表 |
 | `normalizerImageGroups` | List\<NormalizerSizeGroup\> | 按分辨率分组后的结构 |
 
@@ -232,7 +232,10 @@ private (int w, int h) ComputeTarget(int srcW, int srcH)
 3. 最大边长保护（normalizerMaxDimension > 0）
    └── 若 max(outW, outH) > maxDim → 等比缩至上限
 
-4. 返回 (outW, outH)
+4. Percentage 模式尺寸补齐
+   └── 若 outW/outH 不是 4 的整数倍 → 分别向上补齐到最近的 4 的整数倍
+
+5. 返回 (outW, outH)
 ```
 
 **注意**：当 `srcW <= 0`（未知尺寸）时，回退到 Custom 模式的全局目标值。
@@ -263,7 +266,12 @@ private (int w, int h) ComputeTarget(int srcW, int srcH)
                                   ├── 过滤 IsSelected 条目
                                   ├── 弹出确认对话框（含尺寸描述）
                                   └── 逐图调用 ComputeTarget + ImageNormalizer.Normalize
-                                       └── 保存到 outputPath（覆盖 or 新文件名）
+                                       └── 保存到 outputPath（覆盖同名 / 覆盖并改名 / 生成新文件）
+
+点击"去除后缀"                    StartNormalizerSuffixRemoval()
+                                  ├── 使用 normalizerNamingSuffix 匹配已勾选文件
+                                  ├── 冲突检查（目标文件 / 目标 .meta 已存在则阻止）
+                                  └── 将 xxx{suffix}.png 改回 xxx.png，并同步 .meta
 ```
 
 ---

@@ -183,6 +183,7 @@ namespace UIProbe
                 config.modulesVisibility.showAnimationAutoRepair = EditorGUILayout.ToggleLeft("动画路径自动修复 (Animation Auto Repair)", config.modulesVisibility.showAnimationAutoRepair);
                 config.modulesVisibility.showFilterNodeScanner = EditorGUILayout.ToggleLeft("Filter节点排查 (Temporary)", config.modulesVisibility.showFilterNodeScanner);
                 config.modulesVisibility.showRedGoldResourceImporter = EditorGUILayout.ToggleLeft("大红大金资源修改导入 (RedGold Importer)", config.modulesVisibility.showRedGoldResourceImporter);
+                config.modulesVisibility.showItemIconValidator = EditorGUILayout.ToggleLeft("Item图标检测 (Item Icon Validator)", config.modulesVisibility.showItemIconValidator);
                 config.modulesVisibility.showResourceDetector = EditorGUILayout.ToggleLeft("资源使用检测 (Resource Detector)", config.modulesVisibility.showResourceDetector);
                 
                 if (EditorGUI.EndChangeCheck())
