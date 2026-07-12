@@ -22,6 +22,8 @@ namespace UIProbe
         Expand,
         /// <summary>等比缩放至适应目标尺寸，多余区域填充透明</summary>
         ProportionalFit,
+        /// <summary>整张原图等比缩放至适应目标尺寸，保留原图透明空白区域</summary>
+        OriginalProportionalFit,
         /// <summary>等比缩放至铺满目标尺寸，超出部分从中心裁切</summary>
         ProportionalFill,
         /// <summary>强制拉伸到目标尺寸（不保持比例）</summary>
@@ -98,6 +100,9 @@ namespace UIProbe
 
                 case ResizeMode.ProportionalFit:
                     return NormalizeProportionalFit(source, targetWidth, targetHeight, bounds);
+
+                case ResizeMode.OriginalProportionalFit:
+                    return NormalizeOriginalProportionalFit(source, targetWidth, targetHeight);
 
                 case ResizeMode.ProportionalFill:
                     return NormalizeProportionalFill(source, targetWidth, targetHeight, bounds);
@@ -277,6 +282,38 @@ namespace UIProbe
                 return CreateBlankTexture(targetWidth, targetHeight);
 
             // 居中放置到目标画布（使用 Max(0,...) 防止偏移量为负）
+            Texture2D result = CreateBlankTexture(targetWidth, targetHeight);
+            int offsetX = Mathf.Max(0, (targetWidth  - scaledW) / 2);
+            int offsetY = Mathf.Max(0, (targetHeight - scaledH) / 2);
+            result.SetPixels(offsetX, offsetY, scaledW, scaledH, scaled.GetPixels());
+            result.Apply();
+
+            UnityEngine.Object.DestroyImmediate(scaled);
+            return result;
+        }
+
+        /// <summary>
+        /// OriginalProportionalFit：整张原图等比缩放到目标画布内，不裁切透明空白区域
+        /// </summary>
+        private static Texture2D NormalizeOriginalProportionalFit(
+            Texture2D source,
+            int targetWidth,
+            int targetHeight)
+        {
+            if (source.width <= 0 || source.height <= 0)
+                return CreateBlankTexture(targetWidth, targetHeight);
+
+            float scale  = Mathf.Min((float)targetWidth / source.width, (float)targetHeight / source.height);
+            int scaledW  = Mathf.Max(1, Mathf.RoundToInt(source.width  * scale));
+            int scaledH  = Mathf.Max(1, Mathf.RoundToInt(source.height * scale));
+
+            scaledW = Mathf.Clamp(scaledW, 1, targetWidth);
+            scaledH = Mathf.Clamp(scaledH, 1, targetHeight);
+
+            Texture2D scaled = ScaleTexture(source, scaledW, scaledH);
+            if (scaled == null)
+                return CreateBlankTexture(targetWidth, targetHeight);
+
             Texture2D result = CreateBlankTexture(targetWidth, targetHeight);
             int offsetX = Mathf.Max(0, (targetWidth  - scaledW) / 2);
             int offsetY = Mathf.Max(0, (targetHeight - scaledH) / 2);

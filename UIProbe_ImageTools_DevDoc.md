@@ -152,7 +152,7 @@ internal class NormalizerSizeGroup
 | `normalizerLockWidth/Height` | int | LockWidth / LockHeight 目标值 |
 | `normalizerNoUpscale` | bool | 仅缩小，不放大 |
 | `normalizerMaxDimension` | int | 最大边长限制（0=不限） |
-| `normalizerResizeMode` | ResizeMode | 内容缩放模式（Expand/Fit/Fill/Stretch） |
+| `normalizerResizeMode` | ResizeMode | 内容缩放模式（Expand/Fit/OriginalFit/Fill/Stretch） |
 | `normalizerAlignment` | ContentAlignment | 对齐方式（仅 Expand 模式生效） |
 | `normalizerOverwrite` | bool | 覆盖源文件；后缀非空时会将源文件改名为带后缀的新文件 |
 | `normalizerNamingSuffix` | string | 输出文件名后缀；覆盖模式与生成新文件模式都会参与命名 |
@@ -170,6 +170,7 @@ public enum ResizeMode
 {
     Expand,           // 扩展画布，内容不缩放
     ProportionalFit,  // 等比缩放至适应目标，多余区域透明
+    OriginalProportionalFit, // 整张原图等比缩放，保留透明空白区域
     ProportionalFill, // 等比缩放至铺满，超出部分从中心裁切
     Stretch,          // 强制拉伸到目标尺寸
 }
@@ -197,6 +198,7 @@ RectInt GetContentBounds(Texture2D texture)
 |------|------|
 | `NormalizeExpand` | 按 alignment 平移内容，不缩放 |
 | `NormalizeProportionalFit` | 等比缩小/放大使内容完整显示，居中放置 |
+| `NormalizeOriginalProportionalFit` | 按整张原图等比缩放，保留原图透明空白区域 |
 | `NormalizeProportionalFill` | 等比缩放铺满，从中心裁切超出部分 |
 | `NormalizeStretch` | 内容直接拉伸到目标 |
 | `ScaleTexture` | 双线性插值缩放（以像素中心映射，边缘无色彩偏移） |

@@ -255,6 +255,8 @@ namespace UIProbe
             string resizeModeHint;
             if      (normalizerResizeMode == ResizeMode.Expand)           resizeModeHint = "仅扩展画布，内容不缩放，多余区域填透明";
             else if (normalizerResizeMode == ResizeMode.ProportionalFit)  resizeModeHint = "等比缩放内容以完整适应目标尺寸，多余区域填透明";
+            else if (normalizerResizeMode == ResizeMode.OriginalProportionalFit)
+                resizeModeHint = "整张原图等比缩放以适应目标尺寸，保留原图透明空白区域";
             else if (normalizerResizeMode == ResizeMode.ProportionalFill) resizeModeHint = "等比缩放内容以铺满目标尺寸，超出部分从中心裁切";
             else if (normalizerResizeMode == ResizeMode.Stretch)          resizeModeHint = "将内容强制拉伸到目标尺寸，不保持比例";
             else                                                           resizeModeHint = "";
@@ -846,6 +848,8 @@ namespace UIProbe
             string resizeModeLabel;
             if      (normalizerResizeMode == ResizeMode.Expand)           resizeModeLabel = "仅扩展画布";
             else if (normalizerResizeMode == ResizeMode.ProportionalFit)  resizeModeLabel = "等比适应";
+            else if (normalizerResizeMode == ResizeMode.OriginalProportionalFit)
+                resizeModeLabel = "原图等比适应";
             else if (normalizerResizeMode == ResizeMode.ProportionalFill) resizeModeLabel = "等比填充";
             else                                                           resizeModeLabel = "强制拉伸";
 
