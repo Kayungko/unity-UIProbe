@@ -185,6 +185,8 @@ namespace UIProbe
                 config.modulesVisibility.showRedGoldResourceImporter = EditorGUILayout.ToggleLeft("大红大金资源修改导入 (RedGold Importer)", config.modulesVisibility.showRedGoldResourceImporter);
                 config.modulesVisibility.showItemIconValidator = EditorGUILayout.ToggleLeft("Item图标检测 (Item Icon Validator)", config.modulesVisibility.showItemIconValidator);
                 config.modulesVisibility.showResourceDetector = EditorGUILayout.ToggleLeft("资源使用检测 (Resource Detector)", config.modulesVisibility.showResourceDetector);
+                config.modulesVisibility.showPrefabActiveState = EditorGUILayout.ToggleLeft("Prefab显隐恢复 (Prefab Active State)", config.modulesVisibility.showPrefabActiveState);
+                config.modulesVisibility.showButtonRaycastScale = EditorGUILayout.ToggleLeft("按钮射线缩放 (Button Raycast Scale)", config.modulesVisibility.showButtonRaycastScale);
                 
                 if (EditorGUI.EndChangeCheck())
                 {

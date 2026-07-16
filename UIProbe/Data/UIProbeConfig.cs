@@ -167,6 +167,8 @@ namespace UIProbe
         public bool showRedGoldResourceImporter = true;
         public bool showItemIconValidator = true;
         public bool showResourceDetector = true;
+        public bool showPrefabActiveState = true;
+        public bool showButtonRaycastScale = true;
     }
 
     /// <summary>
@@ -258,6 +260,17 @@ namespace UIProbe
                 {
                     string json = File.ReadAllText(ConfigPath);
                     UIProbeConfig config = JsonUtility.FromJson<UIProbeConfig>(json);
+                    // JsonUtility 对旧配置缺失的新 bool 字段可能按 false 处理；新页签应默认可见。
+                    if (config != null && config.modulesVisibility != null &&
+                        !json.Contains("\"showPrefabActiveState\""))
+                    {
+                        config.modulesVisibility.showPrefabActiveState = true;
+                    }
+                    if (config != null && config.modulesVisibility != null &&
+                        !json.Contains("\"showButtonRaycastScale\""))
+                    {
+                        config.modulesVisibility.showButtonRaycastScale = true;
+                    }
                     Debug.Log($"[UIProbeConfig] 配置已加载: {ConfigPath}");
                     return config;
                 }
