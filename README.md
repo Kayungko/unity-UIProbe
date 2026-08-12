@@ -6,12 +6,12 @@
 
 一站式覆盖 **资源索引 · 质量检测 · 运行时调试 · 批量操作**，显著提升 UI 开发效率与质量。
 
-![version](https://img.shields.io/badge/version-v3.11.0-2ea44f)
+![version](https://img.shields.io/badge/version-v3.12.0-2ea44f)
 ![Unity](https://img.shields.io/badge/Unity-2019.4%2B-black?logo=unity&logoColor=white)
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![type](https://img.shields.io/badge/type-Editor%20Extension-orange)
 
-📖 **[使用手册](UserManual.md)** &nbsp;·&nbsp; 🆕 **[最新更新](#-最新更新-v3110)** &nbsp;·&nbsp; 🌐 **[GitHub](https://github.com/Kayungko/unity-UIProbe)**
+📖 **[使用手册](UserManual.md)** &nbsp;·&nbsp; 🆕 **[最新更新](#-最新更新-v3120)** &nbsp;·&nbsp; 🌐 **[GitHub](https://github.com/Kayungko/unity-UIProbe)**
 
 </div>
 
@@ -25,7 +25,7 @@
 | ✅ **质量检测** | 综合检测（重名节点 / 多余 Raycast Target / 资源丢失）· 协作式重命名 · 动画路径自动修复 |
 | 🎯 **运行时调试** | Play 模式点击拾取 UI 元素 · Device Simulator 支持 · 完整层级与组件信息面板 |
 | 🛠️ **实用工具** | 图片规范化 · 大红大金资源导入 · 高清/透明截图 · TMP 富文本可视化生成器 |
-| ⚡ **预制体助手** | 快速创建 UI 节点 · 九宫格锚点 · 智能布局（全屏/居中/侧边栏） |
+| ⚡ **预制体助手** | 快速创建 UI 节点 · 九宫格锚点 · 智能布局（全屏/居中/侧边栏）· Prefab 显隐恢复 · 按钮射线缩放 |
 | 🔄 **一键更新** | 关于页检测新版本，编辑器内直接下载并导入，零 git/CLI 依赖 |
 
 ## 🚀 快速开始
@@ -39,7 +39,13 @@
 
 ---
 
-## 🆕 最新更新 (v3.11.0)
+## 🆕 最新更新 (v3.12.0)
+
+### Prefab 显隐恢复与按钮射线缩放
+
+**v3.12.0 新增**
+- 记录并恢复 Prefab 节点的 `activeSelf` 显隐状态；仅恢复仍能稳定匹配的节点，避免误改已变更的结构。
+- 批量检测并调整按钮的 Raycast Target 与缩放设置，支持预览修改范围后再写入。
 
 ### 编辑器内一键自动更新
 
@@ -52,6 +58,12 @@
 
 <details>
 <summary>点击展开查看 v3.10.0 → v1.4 的全部更新记录</summary>
+
+### v3.11.0 — 编辑器内一键自动更新
+
+**v3.11.0 新增**
+- 关于页「检查更新」可直接下载最新 `.unitypackage` 并触发导入，带可取消进度条。
+- 支持立即更新、稍后再说与前往下载页三种操作；失败时自动回退至浏览器下载。
 
 ### v3.10.0 — 模块化架构重构 + 界面折叠优化
 

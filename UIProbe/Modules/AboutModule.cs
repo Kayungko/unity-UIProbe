@@ -80,6 +80,9 @@ namespace UIProbe
             {
             EditorGUILayout.Space(5);
 
+            EditorGUILayout.LabelField("• Prefab 显隐恢复与按钮射线缩放 (v3.12.0)", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("  - 记录并恢复 Prefab 节点的 activeSelf 显隐状态，仅处理仍能稳定匹配的节点", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("  - 支持批量检测并调整按钮 Raycast Target 与缩放设置", EditorStyles.miniLabel);
             EditorGUILayout.LabelField("• 编辑器内一键自动更新 (v3.11.0)", EditorStyles.miniLabel);
             EditorGUILayout.LabelField("  - 关于页「检查更新」可直接下载最新 .unitypackage 并触发导入，带可取消进度条", EditorStyles.miniLabel);
             EditorGUILayout.LabelField("  - 三选一：立即更新(自动导入) / 稍后再说 / 前往下载页；失败自动回退浏览器下载", EditorStyles.miniLabel);
