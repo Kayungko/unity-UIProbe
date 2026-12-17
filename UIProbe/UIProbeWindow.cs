@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -65,17 +66,7 @@ namespace UIProbe
         private ConfigService configService;
         private UIProbeConfig config;
 
-        // 共享索引服务（持有 allPrefabs / folderTree / 版本号 / 缓存 I/O）。
-        // 下列 shim 属性以原字段同名委托到服务，使尚未迁移的索引消费者
-        // (Indexer / AssetReferences / NestingOverview / DuplicateChecker / FilterNodeScanner)
-        // 编译不变；随各消费者迁移逐步移除。
         private PrefabIndexService indexService;
-        private System.Collections.Generic.List<PrefabIndexItem> allPrefabs => indexService.AllPrefabs;
-        private System.Collections.Generic.Dictionary<string, FolderNode> folderTree => indexService.FolderTree;
-        private bool isIndexBuilt { get => indexService.IsIndexBuilt; set => indexService.IsIndexBuilt = value; }
-        private string indexRootPath { get => indexService.IndexRootPath; set => indexService.IndexRootPath = value; }
-        private string lastIndexUpdateTime => indexService.LastIndexUpdateTime;
-        private int prefabIndexVersion { get => indexService.PrefabIndexVersion; set => indexService.PrefabIndexVersion = value; }
 
         // 模块注册表（Step 1：薄适配器，按侧栏顺序构造）
         private List<IUIProbeModule> modules;
@@ -101,7 +92,7 @@ namespace UIProbe
                 new ResourceDetectorModule(),
                 new PrefabActiveStateModule(),
                 new ButtonRaycastScaleModule(),
-                new SettingsModule(configService),
+                new SettingsModule(configService, indexService),
                 new AboutModule(),
             };
             foreach (var m in modules)
@@ -117,7 +108,9 @@ namespace UIProbe
             config = configService.Config;
 
             // 构造共享索引服务（在注册表/索引消费者使用前）
+            indexService?.Dispose();
             indexService = new PrefabIndexService();
+            trail = new PrefabTrail(indexService);
 
             // 构造导航服务（在注册表前，供需要跨模块跳转的模块构造注入）
             navService = new NavigationService();
@@ -147,6 +140,7 @@ namespace UIProbe
 
         private void OnDisable()
         {
+            indexService?.Dispose();
             // 注销全局更新回调
             EditorApplication.update -= OnEditorUpdate;
 
@@ -169,9 +163,14 @@ namespace UIProbe
             if (UIProbeUpdateChecker.HasUpdateAvailable)
             {
                 GUI.backgroundColor = new Color(1f, 0.9f, 0.6f); // 浅橙黄色
-                if (GUILayout.Button($"✨ 发现新版本 UIProbe [{UIProbeUpdateChecker.LatestVersion}] 🚀 点击前往查看并下载最新特性！", GUILayout.Height(24)))
+                string prompt = UIProbeUpdateChecker.Managed
+                    ? $"SGAME HUB 可更新到 {UIProbeUpdateChecker.LatestVersion}，点击查看"
+                    : $"发现新版本 UIProbe {UIProbeUpdateChecker.LatestVersion}，点击查看发布页";
+                if (GUILayout.Button(prompt, GUILayout.Height(24)))
                 {
-                    Application.OpenURL(UIProbeUpdateChecker.ReleaseUrl);
+                    if (UIProbeUpdateChecker.Managed)
+                        UIProbeUpdateChecker.PerformCheck((_, message) => EditorUtility.DisplayDialog("SGAME HUB", message, "确定"));
+                    else Application.OpenURL(UIProbeUpdateChecker.ReleaseUrl);
                 }
                 GUI.backgroundColor = Color.white;
                 EditorGUILayout.Space(2);
@@ -196,12 +195,13 @@ namespace UIProbe
             // Right Side: Content
             GUILayout.BeginVertical(GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
 
-            // 根级滚动视图（更新横幅 + Tab 内容统一滚动）
-            mainScrollPos = EditorGUILayout.BeginScrollView(mainScrollPos, GUILayout.ExpandHeight(true));
             var current = modules.FirstOrDefault(m => m.Tab == currentTab) ?? modules[0];
-            current.Draw();
-
-            EditorGUILayout.EndScrollView();
+            if (!DrawRelations(current))
+            {
+                mainScrollPos = EditorGUILayout.BeginScrollView(mainScrollPos, GUILayout.ExpandHeight(true));
+                current.Draw();
+                EditorGUILayout.EndScrollView();
+            }
             GUILayout.EndVertical();
             
             GUILayout.EndHorizontal();
@@ -238,6 +238,7 @@ namespace UIProbe
             GUI.backgroundColor = currentTab == tab ? Color.cyan : Color.white;
             if (GUILayout.Button(label, GUILayout.Height(35)))
             {
+                trail?.Clear();
                 currentTab = tab;
             }
             GUI.backgroundColor = Color.white;
@@ -277,4 +278,4 @@ namespace UIProbe
         }
     }
 }
-
+#endif

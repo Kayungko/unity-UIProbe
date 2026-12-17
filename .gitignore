@@ -78,3 +78,8 @@ BuildTools/
 
 # 本地 Claude 工作约定（仅本地使用，不随扩展上线）
 /CLAUDE.md
+
+# Release artifacts stay outside the source tree.
+/ReleasePackages/
+*.unitypackage.sha256
+/unity-UIProbe-v*.zip*

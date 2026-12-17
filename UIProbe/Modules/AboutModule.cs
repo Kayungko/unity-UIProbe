@@ -37,6 +37,8 @@ namespace UIProbe
             EditorGUILayout.LabelField(UIProbeUpdateChecker.VERSION, GUILayout.Width(100));
             EditorGUILayout.EndHorizontal();
 
+            if (UIProbeUpdateChecker.Managed) EditorGUILayout.LabelField("由 SGAME HUB 管理");
+
             // Developers
             EditorGUILayout.BeginHorizontal();
             EditorGUILayout.LabelField("开发者:", EditorStyles.boldLabel, GUILayout.Width(60));
@@ -178,9 +180,15 @@ namespace UIProbe
             {
                 UIProbeUpdateChecker.PerformCheck((hasUpdate, msg) =>
                 {
-                    if (!hasUpdate)
+                    if (UIProbeUpdateChecker.Managed || !hasUpdate)
                     {
                         EditorUtility.DisplayDialog("UIProbe 更新检测", msg, "确定");
+                        return;
+                    }
+
+                    if (UIProbeUpdateChecker.DevelopmentCopy)
+                    {
+                        EditorUtility.DisplayDialog("UIProbe 开发副本", msg + "\n请通过 Git 更新，并先检查本地改动。", "确定");
                         return;
                     }
 

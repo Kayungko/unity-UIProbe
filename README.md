@@ -30,9 +30,9 @@
 
 ## 🚀 快速开始
 
-1. 从 [Release 页面](https://github.com/Kayungko/unity-UIProbe/releases) 下载最新 `.unitypackage`（或下载 `.zip` 解压）。
-2. 在 Unity 中通过 `Assets > Import Package > Custom Package` 导入；或将 `UIProbe` 文件夹放入项目 `Assets` 任意位置（建议置于 `Editor` 目录）。
-3. 菜单栏点击 **`Tools > UIProbe`** 打开工具窗口。
+1. 使用 SGAME HUB 时，关闭目标工程，在 UIProbe 的「管理工程」中选择「添加工程」，选中工程根目录并确认安装。受管目录为 `Packages/com.sgame.uiprobe`。
+2. 独立安装可从 [Release 页面](https://github.com/Kayungko/unity-UIProbe/releases) 下载 `.unitypackage`，通过 `Assets > Import Package > Custom Package` 导入。每个工程仅选择一种安装方式。
+3. 菜单栏点击 **`UI Probe > 打开面板`** 打开工具窗口。
 4. 首次使用：在「设置」页配置检测规则 → 在「预制体索引」页点击 **🔄 刷新索引**。
 
 > 📖 完整功能说明请见 **[使用手册 (User Manual)](UserManual.md)**。

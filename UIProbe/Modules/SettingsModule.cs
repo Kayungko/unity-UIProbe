@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System.Collections.Generic;
 
 namespace UIProbe
@@ -33,9 +34,13 @@ namespace UIProbe
         private List<string> searchHistory => Window.IndexerSearchHistory;
         private List<string> bookmarks => Window.IndexerBookmarks;
 
-        public SettingsModule(ConfigService configService)
+        private readonly PrefabIndexService _indexService;
+
+        public SettingsModule(ConfigService configService, PrefabIndexService indexService)
         {
             _configService = configService;
+            _indexService = indexService;
         }
     }
 }
+#endif

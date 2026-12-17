@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using UnityEngine;
 using UnityEditor;
 using System.IO;
@@ -312,38 +313,19 @@ namespace UIProbe
             if (showIndexRoot)
             {
             
-            string indexRoot = EditorPrefs.GetString("UIProbe_IndexRootPath", "");
-            GUILayout.BeginHorizontal();
-            EditorGUILayout.TextField("根目录:", string.IsNullOrEmpty(indexRoot) ? "(默认: Assets/)" : indexRoot);
-            GUILayout.EndHorizontal();
-            
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("选择文件夹"))
-            {
-                string startPath = string.IsNullOrEmpty(indexRoot) ? Application.dataPath : indexRoot;
-                string newPath = EditorUtility.OpenFolderPanel("选择预制体索引根目录", startPath, "");
-                if (!string.IsNullOrEmpty(newPath))
+                EditorGUILayout.SelectableLabel(_indexService.IndexRootPath, EditorStyles.textField, GUILayout.Height(20));
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("选择文件夹"))
                 {
-                    // Convert to relative path if inside Assets
-                    if (newPath.StartsWith(Application.dataPath))
-                    {
-                        newPath = "Assets" + newPath.Substring(Application.dataPath.Length);
-                    }
-                    EditorPrefs.SetString("UIProbe_IndexRootPath", newPath);
-                    EditorUtility.DisplayDialog("提示", $"索引根目录已设置为:\n{newPath}\n\n请点击「刷新」重建索引。", "OK");
+                    var folder = EditorUtility.OpenFolderPanel("选择预制体索引根目录",
+                        System.IO.Path.GetFullPath(_indexService.IndexRootPath), "");
+                    if (!string.IsNullOrEmpty(folder) && !_indexService.ChangeRoot(folder))
+                        EditorUtility.DisplayDialog("无法设置索引目录", "请选择当前工程 Assets 内的目录。", "确定");
                 }
+                if (GUILayout.Button("使用默认 (Assets)")) _indexService.ChangeRoot("Assets");
+                GUILayout.EndHorizontal();
+                EditorGUILayout.HelpBox("索引目录仅对当前工程生效。首次切换后，请在「预制体索引」中构建索引。", MessageType.Info);
             }
-            
-            if (GUILayout.Button("使用默认 (Assets)"))
-            {
-                EditorPrefs.SetString("UIProbe_IndexRootPath", "");
-                EditorUtility.DisplayDialog("提示", "已恢复默认索引所有 Assets。\n\n请点击「刷新」重建索引。", "OK");
-            }
-            GUILayout.EndHorizontal();
-            
-            EditorGUILayout.HelpBox("设置后只索引该目录下的预制体，减少大项目的加载时间。", MessageType.Info);
-            
-            }  // End of showIndexRoot if block
             
             EditorGUILayout.EndVertical();
 
@@ -660,3 +642,4 @@ namespace UIProbe
         }
     }
 }
+#endif

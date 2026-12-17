@@ -194,7 +194,7 @@ namespace UIProbe
         {
             return $@"UIProbe 文件夹结构：
 {GetMainFolderPath()}/
-├── IndexCache.json              (索引缓存)
+│   预制体索引缓存单独保存在当前工程的 Library/UIProbe
 ├── {UI_HISTORY_FOLDER}/          (界面记录)
 ├── {RENAME_HISTORY_FOLDER}/      (重命名历史)
 ├── {MODIFICATION_LOGS_FOLDER}/   (CSV修改日志-新增)

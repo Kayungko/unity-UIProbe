@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using UnityEngine;
 using UnityEditor;
 using System;
@@ -32,6 +33,7 @@ namespace UIProbe
             EditorGUILayout.Space(5);
             
             // Play模式提示
+            Window.DrawIndexContext();
             if (Application.isPlaying && !isIndexBuilt)
             {
                 EditorGUILayout.HelpBox("Play模式下也可以使用资源引用查找！\n如果索引未加载，请先退出Play模式，在「预制体索引」标签页点击「刷新」建立索引即可。", MessageType.Info);
@@ -109,6 +111,7 @@ namespace UIProbe
                 GUILayout.BeginHorizontal();
                 EditorGUILayout.LabelField($"找到 {assetSearchResults.Count} 个预制体引用该资源:", EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
+                using (new EditorGUI.DisabledScope(!_indexService.IsCurrent))
                 if (GUILayout.Button("导出CSV", GUILayout.Width(80)))
                 {
                     ExportAssetReferenceResultsToCSV();
@@ -264,10 +267,10 @@ namespace UIProbe
             GUILayout.BeginHorizontal();
             EditorGUILayout.LabelField($"📦 {info.PrefabName}", EditorStyles.boldLabel, GUILayout.MinWidth(80), GUILayout.ExpandWidth(true));
             
+            Window.RelationButton(info.PrefabPath);
             if (GUILayout.Button("打开", EditorStyles.miniButton, GUILayout.Width(40)))
             {
-                var obj = AssetDatabase.LoadAssetAtPath<GameObject>(info.PrefabPath);
-                if (obj != null) AssetDatabase.OpenAsset(obj);
+                PrefabNodeLocator.Select(Window, _indexService, info.PrefabPath, null);
             }
             
             if (GUILayout.Button("定位", EditorStyles.miniButton, GUILayout.Width(40)))
@@ -306,7 +309,7 @@ namespace UIProbe
                 float nodePathHeight = Mathf.Max(EditorGUIUtility.singleLineHeight, nodePathStyle.CalcHeight(new GUIContent(reference.NodePath), nodePathWidth));
                 if (GUILayout.Button(reference.NodePath, nodePathStyle, GUILayout.MinWidth(120), GUILayout.Height(nodePathHeight), GUILayout.ExpandWidth(true)))
                 {
-                    OpenPrefabAndSelectNode(info.PrefabPath, reference.NodePath);
+                    PrefabNodeLocator.Select(Window, _indexService, info.PrefabPath, reference);
                 }
 
                 GUILayout.EndHorizontal();
@@ -315,6 +318,7 @@ namespace UIProbe
                 GUILayout.Space(40);
                 EditorGUILayout.LabelField("资源:", EditorStyles.miniLabel, GUILayout.Width(35));
                 
+                Window.RelationButton(reference.AssetPath, PrefabTrail.View.Owners, "查引用");
                 // 资源名称（可点击）
                 if (GUILayout.Button(reference.AssetName, EditorStyles.linkLabel, GUILayout.MinWidth(60), GUILayout.ExpandWidth(true)))
                 {
@@ -362,102 +366,6 @@ namespace UIProbe
         private bool IsImageReference(AssetReferenceType type)
         {
             return type == AssetReferenceType.Image || type == AssetReferenceType.RawImage;
-        }
-
-        private void OpenPrefabAndSelectNode(string prefabPath, string nodePath)
-        {
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
-            if (prefab == null)
-                return;
-
-            AssetDatabase.OpenAsset(prefab);
-            EditorApplication.delayCall += () => SelectNodeInOpenedPrefab(prefabPath, nodePath);
-        }
-
-        private void SelectNodeInOpenedPrefab(string prefabPath, string nodePath)
-        {
-            GameObject root = null;
-
-            object prefabStage = GetCurrentPrefabStage();
-            if (prefabStage != null && GetPrefabStageAssetPath(prefabStage) == prefabPath)
-            {
-                root = GetPrefabStageRoot(prefabStage);
-            }
-
-            if (root == null)
-            {
-                root = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
-            }
-
-            if (root == null)
-                return;
-
-            Transform target = FindNodeByPath(root.transform, nodePath);
-            if (target == null)
-            {
-                EditorGUIUtility.PingObject(root);
-                return;
-            }
-
-            Selection.activeObject = target.gameObject;
-            EditorGUIUtility.PingObject(target.gameObject);
-        }
-
-        private object GetCurrentPrefabStage()
-        {
-            Type utilityType = Type.GetType("UnityEditor.SceneManagement.PrefabStageUtility, UnityEditor")
-                ?? Type.GetType("UnityEditor.Experimental.SceneManagement.PrefabStageUtility, UnityEditor");
-            if (utilityType == null)
-                return null;
-
-            var method = utilityType.GetMethod("GetCurrentPrefabStage", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-            return method != null ? method.Invoke(null, null) : null;
-        }
-
-        private string GetPrefabStageAssetPath(object prefabStage)
-        {
-            var property = prefabStage.GetType().GetProperty("assetPath");
-            return property != null ? property.GetValue(prefabStage, null) as string : null;
-        }
-
-        private GameObject GetPrefabStageRoot(object prefabStage)
-        {
-            var property = prefabStage.GetType().GetProperty("prefabContentsRoot");
-            return property != null ? property.GetValue(prefabStage, null) as GameObject : null;
-        }
-
-        private Transform FindNodeByPath(Transform root, string nodePath)
-        {
-            if (root == null || string.IsNullOrEmpty(nodePath))
-                return root;
-
-            string[] parts = nodePath.Replace("\\", "/").Split('/');
-            int startIndex = parts.Length > 0 && parts[0] == root.name ? 1 : 0;
-
-            Transform current = root;
-            for (int i = startIndex; i < parts.Length; i++)
-            {
-                if (string.IsNullOrEmpty(parts[i]))
-                    continue;
-
-                Transform next = null;
-                for (int childIndex = 0; childIndex < current.childCount; childIndex++)
-                {
-                    Transform child = current.GetChild(childIndex);
-                    if (child.name == parts[i])
-                    {
-                        next = child;
-                        break;
-                    }
-                }
-
-                if (next == null)
-                    return null;
-
-                current = next;
-            }
-
-            return current;
         }
 
         private void ExportAssetReferenceResultsToCSV()
@@ -546,3 +454,4 @@ namespace UIProbe
         }
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,10 +23,7 @@ namespace UIProbe
         // 使迁移的方法体保持不变；其他索引消费者仍通过壳层 shim 读取同一实例。
         private List<PrefabIndexItem> allPrefabs => _indexService.AllPrefabs;
         private Dictionary<string, FolderNode> folderTree => _indexService.FolderTree;
-        private bool isIndexBuilt { get => _indexService.IsIndexBuilt; set => _indexService.IsIndexBuilt = value; }
-        private string indexRootPath { get => _indexService.IndexRootPath; set => _indexService.IndexRootPath = value; }
-        private string lastIndexUpdateTime => _indexService.LastIndexUpdateTime;
-        private int prefabIndexVersion { get => _indexService.PrefabIndexVersion; set => _indexService.PrefabIndexVersion = value; }
+        private bool isIndexBuilt => _indexService.IsIndexBuilt;
 
         // Indexer UI State
         private string searchString = "";
@@ -60,8 +58,6 @@ namespace UIProbe
         {
             if (config == null || config.indexer == null) return;
 
-            indexRootPath = config.indexer.rootPath;
-
             if (config.indexer.bookmarks != null)
                 bookmarks = new List<string>(config.indexer.bookmarks);
             else
@@ -79,7 +75,6 @@ namespace UIProbe
 
             if (config.indexer == null) config.indexer = new IndexerConfig();
 
-            config.indexer.rootPath = indexRootPath;
             config.indexer.bookmarks = bookmarks.ToArray();
             config.indexer.searchHistory = searchHistory.ToArray();
         }
@@ -116,9 +111,20 @@ namespace UIProbe
                 }
             }
 
-            if (GUILayout.Button("刷新", EditorStyles.toolbarButton, GUILayout.Width(50)))
+            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
             {
-                RefreshIndexWithTree();
+                if (_indexService.IsScanning)
+                {
+                    if (GUILayout.Button("取消扫描", EditorStyles.toolbarButton, GUILayout.Width(70)))
+                        _indexService.Cancel();
+                }
+                else
+                {
+                    if (GUILayout.Button("刷新", EditorStyles.toolbarButton, GUILayout.Width(50)))
+                        _indexService.StartRefresh();
+                    if (isIndexBuilt && GUILayout.Button("全量重建", EditorStyles.toolbarButton, GUILayout.Width(70)))
+                        _indexService.StartRefresh(true);
+                }
             }
 
             if (GUILayout.Button("全部折叠", EditorStyles.toolbarButton, GUILayout.Width(60)))
@@ -139,6 +145,10 @@ namespace UIProbe
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
+            Window.DrawIndexContext();
+            if (!string.IsNullOrEmpty(_indexService.Message))
+                EditorGUILayout.HelpBox(_indexService.Message, _indexService.IsCurrent ? MessageType.Info : MessageType.Warning);
+
             // Batch Operation Toolbar
             if (isIndexerBatchMode)
             {
@@ -157,7 +167,7 @@ namespace UIProbe
 
                 GUILayout.FlexibleSpace();
 
-                GUI.enabled = selectedPrefabPaths.Count > 0;
+                GUI.enabled = selectedPrefabPaths.Count > 0 && _indexService.IsCurrent;
                 if (GUILayout.Button("在 Project 中选中", EditorStyles.miniButton))
                 {
                     BatchSelectInProject();
@@ -172,7 +182,7 @@ namespace UIProbe
                 GUILayout.EndHorizontal();
 
                 // Batch detection results
-                if (batchDuplicateResult != null && batchDuplicateResult.TotalPrefabs > 0)
+                if (_indexService.IsCurrent && batchDuplicateResult != null && batchDuplicateResult.TotalPrefabs > 0)
                 {
                     EditorGUILayout.Space(5);
                     EditorGUILayout.BeginVertical(EditorStyles.helpBox);
@@ -249,26 +259,12 @@ namespace UIProbe
                 DrawBookmarks();
             }
 
-            // Index status
             if (!isIndexBuilt)
             {
-                EditorGUILayout.HelpBox("索引未加载。", MessageType.Info);
-                if (GUILayout.Button("立即构建索引"))
-                {
-                    RefreshIndexWithTree();
-                }
+                using (new EditorGUI.DisabledScope(_indexService.IsScanning || EditorApplication.isPlayingOrWillChangePlaymode))
+                    if (GUILayout.Button("立即构建索引")) _indexService.StartRefresh();
                 return;
             }
-
-            // Show root path info with last update time
-            string displayRoot = string.IsNullOrEmpty(indexRootPath) ? "Assets/" : indexRootPath;
-            GUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField($"索引根目录: {displayRoot} | 共 {allPrefabs.Count} 个预制体", EditorStyles.miniLabel);
-            if (!string.IsNullOrEmpty(lastIndexUpdateTime))
-            {
-                EditorGUILayout.LabelField($"上次更新: {lastIndexUpdateTime}", EditorStyles.miniLabel, GUILayout.Width(200));
-            }
-            GUILayout.EndHorizontal();
 
             // Folder tree
             indexerScrollPosition = EditorGUILayout.BeginScrollView(indexerScrollPosition);
@@ -384,6 +380,8 @@ namespace UIProbe
                 EditorGUILayout.LabelField(statsText.TrimEnd(), EditorStyles.miniLabel, GUILayout.Width(80));
             }
 
+            Window.RelationButton(item.Path);
+
             // Bookmark star
             bool isBookmarked = bookmarks.Contains(item.Path);
             if (GUILayout.Button(isBookmarked ? "★" : "☆", GUILayout.Width(25)))
@@ -393,8 +391,7 @@ namespace UIProbe
 
             if (GUILayout.Button("打开", GUILayout.Width(40)))
             {
-                var obj = AssetDatabase.LoadAssetAtPath<GameObject>(item.Path);
-                if (obj != null) AssetDatabase.OpenAsset(obj);
+                PrefabNodeLocator.Select(Window, _indexService, item.Path, null);
             }
             if (GUILayout.Button("定位", GUILayout.Width(40)))
             {
@@ -418,7 +415,7 @@ namespace UIProbe
         private void DrawPrefabAssetDetails(PrefabIndexItem item, int indent)
         {
             GUILayout.BeginVertical(EditorStyles.helpBox);
-            GUILayout.Space(indent * 15 + 40);
+            GUILayout.Space(3);
 
             EditorGUILayout.LabelField($"📋 使用的资源 ({item.AssetReferences.Count})", EditorStyles.boldLabel);
 
@@ -463,6 +460,7 @@ namespace UIProbe
                         }
                     }
 
+                    Window.RelationButton(assetRef.AssetPath, PrefabTrail.View.Owners, "查引用");
                     // 额外信息（如果有）
                     if (!string.IsNullOrEmpty(assetRef.ExtraInfo))
                     {
@@ -475,7 +473,8 @@ namespace UIProbe
                     // 节点路径
                     GUILayout.BeginHorizontal();
                     GUILayout.Space(30);
-                    EditorGUILayout.LabelField($"📍 {assetRef.NodePath}", EditorStyles.miniLabel);
+                    if (GUILayout.Button(new GUIContent(assetRef.NodePath, "在预制体中定位节点"), EditorStyles.linkLabel))
+                        PrefabNodeLocator.Select(Window, _indexService, item.Path, assetRef);
                     GUILayout.EndHorizontal();
 
                     GUILayout.Space(3);
@@ -560,101 +559,20 @@ namespace UIProbe
             EditorGUILayout.Space();
         }
 
-        private void RefreshIndexWithTree()
+        private int observedVersion;
+        public override void OnEditorUpdate()
         {
-            allPrefabs.Clear();
-            folderTree.Clear();
-
-            // Ensure we use the latest configured path from EditorPrefs (Settings tab writes to this)
-            indexRootPath = EditorPrefs.GetString("UIProbe_IndexRootPath", "");
-
-            // Load configured root path
-            string searchPath = string.IsNullOrEmpty(indexRootPath) ? "Assets" : indexRootPath;
-
-            // Find all prefabs
-            string[] guids = AssetDatabase.FindAssets("t:Prefab", new[] { searchPath });
-
-            foreach (var guid in guids)
+            bool updated = _indexService.Tick();
+            if (observedVersion != _indexService.PrefabIndexVersion)
             {
-                string path = AssetDatabase.GUIDToAssetPath(guid);
-                string folderPath = Path.GetDirectoryName(path).Replace("\\", "/");
-
-                var item = new PrefabIndexItem
-                {
-                    Name = Path.GetFileNameWithoutExtension(path),
-                    Path = path,
-                    Guid = guid,
-                    FolderPath = folderPath
-                };
-
-                // 收集所有资源引用
-                CollectAssetReferences(item);
-
-                allPrefabs.Add(item);
-                AddToFolderTree(item, folderPath);
+                observedVersion = _indexService.PrefabIndexVersion;
+                selectedPrefabPaths.IntersectWith(allPrefabs.Select(p => p.Path));
+                batchDuplicateResult = null;
+                Window.OnPrefabIndexChangedForAssetReferences_Bridge();
+                ExpandMatchingFolders();
+                updated = true;
             }
-
-            // Calculate total counts
-            foreach (var root in folderTree.Values)
-            {
-                CalculateTotalCount(root);
-            }
-
-            isIndexBuilt = true;
-
-            // 保存索引缓存（已迁入服务）
-            _indexService.SaveIndexCache();
-            NotifyPrefabIndexChanged();
-        }
-
-        private void NotifyPrefabIndexChanged()
-        {
-            prefabIndexVersion++;
-            Window.OnPrefabIndexChangedForAssetReferences_Bridge();
-        }
-
-        private void AddToFolderTree(PrefabIndexItem item, string folderPath)
-        {
-            string[] parts = folderPath.Split('/');
-
-            // Get or create root folder
-            string rootName = parts[0];
-            if (!folderTree.ContainsKey(rootName))
-            {
-                folderTree[rootName] = new FolderNode { Name = rootName, FullPath = rootName };
-            }
-
-            FolderNode current = folderTree[rootName];
-            string currentPath = rootName;
-
-            // Navigate/create subfolder structure
-            for (int i = 1; i < parts.Length; i++)
-            {
-                currentPath += "/" + parts[i];
-                var subFolder = current.SubFolders.FirstOrDefault(f => f.Name == parts[i]);
-
-                if (subFolder == null)
-                {
-                    subFolder = new FolderNode { Name = parts[i], FullPath = currentPath };
-                    current.SubFolders.Add(subFolder);
-                }
-
-                current = subFolder;
-            }
-
-            // Add prefab to the final folder
-            current.Prefabs.Add(item);
-        }
-
-        private int CalculateTotalCount(FolderNode folder)
-        {
-            int count = folder.Prefabs.Count;
-            foreach (var sub in folder.SubFolders)
-            {
-                count += CalculateTotalCount(sub);
-            }
-            folder.TotalPrefabCount = count;
-            return count;
+            if (updated) Window.Repaint();
         }
 
         private bool FolderHasMatchingContent(FolderNode folder, string search)
@@ -758,207 +676,6 @@ namespace UIProbe
                 EditorGUIUtility.PingObject(objects[0]);
             }
         }
-
-        /// <summary>
-        /// 收集预制体中的所有资源引用
-        /// </summary>
-        private void CollectAssetReferences(PrefabIndexItem item)
-        {
-            // 加载预制体
-            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(item.Path);
-            if (prefab == null) return;
-
-            item.AssetReferences.Clear();
-
-            // 收集各类资源引用
-            CollectImageReferences(item, prefab);
-            CollectPrefabReferences(item, prefab);
-            CollectMaterialReferences(item, prefab); // 启用材质球引用收集
-            // 可选：CollectFontReferences(item, prefab);
-        }
-
-        /// <summary>
-        /// 收集预制体中的图片引用
-        /// </summary>
-        private void CollectImageReferences(PrefabIndexItem item, GameObject prefab)
-        {
-            // 扫描所有 Image 组件
-            var images = prefab.GetComponentsInChildren<UnityEngine.UI.Image>(true);
-            foreach (var image in images)
-            {
-                if (image.sprite != null)
-                {
-                    string spritePath = AssetDatabase.GetAssetPath(image.sprite);
-                    if (!string.IsNullOrEmpty(spritePath))
-                    {
-                        string nodePath = GetNodePath(prefab.transform, image.transform);
-                        // 使用 Sprite 的实际名称，而不是文件名
-                        // 这样可以搜索图集中的 sprite
-                        string spriteName = image.sprite.name;
-                        string fileName = Path.GetFileName(spritePath);
-
-                        item.AssetReferences.Add(new AssetReference
-                        {
-                            AssetPath = spritePath,
-                            NodePath = nodePath,
-                            Type = AssetReferenceType.Image,
-                            AssetName = spriteName, // 改为sprite名称，而不是文件名
-                            ExtraInfo = spriteName != fileName ? $"Image ({fileName})" : "Image"
-                        });
-                    }
-                }
-            }
-
-            // 扫描所有 RawImage 组件
-            var rawImages = prefab.GetComponentsInChildren<UnityEngine.UI.RawImage>(true);
-            foreach (var rawImage in rawImages)
-            {
-                if (rawImage.texture != null)
-                {
-                    string texturePath = AssetDatabase.GetAssetPath(rawImage.texture);
-                    if (!string.IsNullOrEmpty(texturePath))
-                    {
-                        string nodePath = GetNodePath(prefab.transform, rawImage.transform);
-                        item.AssetReferences.Add(new AssetReference
-                        {
-                            AssetPath = texturePath,
-                            NodePath = nodePath,
-                            Type = AssetReferenceType.RawImage,
-                            AssetName = Path.GetFileName(texturePath),
-                            ExtraInfo = "RawImage"
-                        });
-                    }
-                }
-            }
-        }
-
-        /// <summary>
-        /// 收集预制体中嵌套的预制体引用
-        /// </summary>
-        private void CollectPrefabReferences(PrefabIndexItem item, GameObject prefab)
-        {
-            // 遍历所有 Transform，找到嵌套的预制体实例
-            Transform[] allTransforms = prefab.GetComponentsInChildren<Transform>(true);
-
-            HashSet<GameObject> processedPrefabs = new HashSet<GameObject>();
-
-            foreach (Transform t in allTransforms)
-            {
-                // 跳过根节点
-                if (t == prefab.transform) continue;
-
-                // 检查是否是预制体实例根节点
-                GameObject prefabRoot = PrefabUtility.GetNearestPrefabInstanceRoot(t.gameObject);
-
-                // 如果这个节点是预制体根，且未处理过
-                if (prefabRoot != null && prefabRoot == t.gameObject && !processedPrefabs.Contains(prefabRoot))
-                {
-                    processedPrefabs.Add(prefabRoot);
-
-                    // 获取预制体源资源
-                    GameObject prefabSource = PrefabUtility.GetCorrespondingObjectFromSource(prefabRoot);
-                    if (prefabSource != null)
-                    {
-                        string prefabPath = AssetDatabase.GetAssetPath(prefabSource);
-                        if (!string.IsNullOrEmpty(prefabPath))
-                        {
-                            string nodePath = GetNodePath(prefab.transform, t);
-                            string prefabGuid = AssetDatabase.AssetPathToGUID(prefabPath);
-
-                            item.AssetReferences.Add(new AssetReference
-                            {
-                                AssetPath = prefabPath,
-                                NodePath = nodePath,
-                                Type = AssetReferenceType.Prefab,
-                                AssetName = Path.GetFileName(prefabPath),
-                                ExtraInfo = prefabSource.name
-                            });
-                        }
-                    }
-                }
-            }
-        }
-
-        /// <summary>
-        /// 收集预制体中材质球的纹理引用
-        /// </summary>
-        private void CollectMaterialReferences(PrefabIndexItem item, GameObject prefab)
-        {
-            // 扫描所有 Renderer 组件（包括 MeshRenderer, SpriteRenderer, UI 组件等）
-            var renderers = prefab.GetComponentsInChildren<Renderer>(true);
-
-            foreach (var renderer in renderers)
-            {
-                if (renderer.sharedMaterials == null) continue;
-
-                HashSet<Material> processedMaterialsOnRenderer = new HashSet<Material>();
-
-                foreach (var mat in renderer.sharedMaterials)
-                {
-                    if (mat == null || processedMaterialsOnRenderer.Contains(mat)) continue;
-                    processedMaterialsOnRenderer.Add(mat);
-
-                    // 获取材质路径
-                    string materialPath = AssetDatabase.GetAssetPath(mat);
-                    if (string.IsNullOrEmpty(materialPath)) continue;
-
-                    string nodePath = GetNodePath(prefab.transform, renderer.transform);
-
-                    // 遍历材质的所有纹理属性
-                    var shader = mat.shader;
-                    if (shader != null)
-                    {
-                        int propertyCount = ShaderUtil.GetPropertyCount(shader);
-                        for (int i = 0; i < propertyCount; i++)
-                        {
-                            if (ShaderUtil.GetPropertyType(shader, i) == ShaderUtil.ShaderPropertyType.TexEnv)
-                            {
-                                string propertyName = ShaderUtil.GetPropertyName(shader, i);
-                                Texture texture = mat.GetTexture(propertyName);
-
-                                if (texture != null)
-                                {
-                                    string texturePath = AssetDatabase.GetAssetPath(texture);
-                                    if (!string.IsNullOrEmpty(texturePath))
-                                    {
-                                        // 添加纹理引用
-                                        item.AssetReferences.Add(new AssetReference
-                                        {
-                                            AssetPath = texturePath,
-                                            NodePath = nodePath,
-                                            Type = AssetReferenceType.Material,
-                                            AssetName = texture.name, // 纹理名称
-                                            ExtraInfo = $"Material: {mat.name} ({propertyName})"
-                                        });
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        /// <summary>
-        /// 获取节点的层级路径
-        /// </summary>
-        private string GetNodePath(Transform root, Transform target)
-        {
-            if (target == root) return root.name;
-
-            List<string> path = new List<string>();
-            Transform current = target;
-
-            while (current != null)
-            {
-                path.Insert(0, current.name);
-                if (current == root)
-                    break;
-
-                current = current.parent;
-            }
-
-            return string.Join("/", path);
-        }
     }
 }
+#endif

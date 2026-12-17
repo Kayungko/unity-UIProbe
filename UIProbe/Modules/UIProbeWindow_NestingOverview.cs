@@ -1,6 +1,7 @@
+#if UNITY_EDITOR
 using UnityEngine;
 using UnityEditor;
-using UnityEditor.SceneManagement;
+
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
@@ -11,6 +12,8 @@ namespace UIProbe
     internal sealed partial class NestingOverviewModule
     {
         // 嵌套关系总览状态
+        private int observedVersion = -1;
+        private bool overrideNeedsRefresh;
         private Vector2 nestingOverviewScrollPos;
         private NestingViewMode currentNestingView = NestingViewMode.Forward; // 当前视图模式
         private string nestingFolderFilter = ""; // 文件夹筛选
@@ -50,7 +53,7 @@ namespace UIProbe
             public string PrefabName;
             public string PrefabPath;
             public int InstanceCount; // 该预制体在父预制体中出现的次数
-            public List<string> NodePaths = new List<string>(); // 节点路径列表
+            public List<AssetReference> Instances = new List<AssetReference>();
             public bool HasDeepNesting; // 是否存在多层嵌套
             public List<string> DeepNestedPrefabs = new List<string>(); // 多层嵌套的预制体名称
             public bool IsLocationExpanded; // 多实例路径是否展开
@@ -101,6 +104,7 @@ namespace UIProbe
             EditorGUILayout.LabelField("预制体嵌套关系总览 (Nesting Overview)", EditorStyles.boldLabel);
             EditorGUILayout.Space(5);
             
+            Window.DrawIndexContext();
             if (!isIndexBuilt)
             {
                 EditorGUILayout.HelpBox("请先在「预制体索引」标签页点击「刷新」按钮建立索引。", MessageType.Info);
@@ -108,6 +112,17 @@ namespace UIProbe
             }
             
             // 工具栏
+            if (observedVersion != _indexService.PrefabIndexVersion)
+            {
+                observedVersion = _indexService.PrefabIndexVersion;
+                nestingInfoList.Clear();
+                reverseNestingIndex.Clear();
+                overrideInfoList.Clear();
+                // Override 检测开销较大，仅在用户主动选择时执行。
+                overrideNeedsRefresh = true;
+                if (currentNestingView == NestingViewMode.Forward) BuildForwardNestingData();
+                else if (currentNestingView == NestingViewMode.Reverse) BuildReverseNestingData();
+            }
             DrawNestingOverviewToolbar();
             
             EditorGUILayout.Space(5);
@@ -185,6 +200,7 @@ namespace UIProbe
                 }
             }
             
+            using (new EditorGUI.DisabledScope(!_indexService.IsCurrent || (currentNestingView == NestingViewMode.Override && overrideNeedsRefresh)))
             if (GUILayout.Button("📊 导出CSV", EditorStyles.toolbarButton, GUILayout.Width(80)))
             {
                 ExportNestingToCSV();
@@ -335,10 +351,10 @@ namespace UIProbe
             GUILayout.FlexibleSpace();
             
             // 操作按钮
+            Window.RelationButton(info.PrefabPath, PrefabTrail.View.Children);
             if (GUILayout.Button("打开", EditorStyles.miniButton, GUILayout.Width(40)))
             {
-                var obj = AssetDatabase.LoadAssetAtPath<GameObject>(info.PrefabPath);
-                if (obj != null) AssetDatabase.OpenAsset(obj);
+                PrefabNodeLocator.Select(Window, _indexService, info.PrefabPath, null);
             }
             
             if (GUILayout.Button("定位", EditorStyles.miniButton, GUILayout.Width(40)))
@@ -391,7 +407,7 @@ namespace UIProbe
                 // 只有1个实例：直接显示定位按钮
                 if (GUILayout.Button("📍 定位", EditorStyles.miniButton, GUILayout.Width(60)))
                 {
-                    LocateNestedInPrefab(parentPrefabPath, nested.NodePaths[0]);
+                    PrefabNodeLocator.Select(Window, _indexService, parentPrefabPath, nested.Instances[0]);
                 }
             }
             else
@@ -404,7 +420,7 @@ namespace UIProbe
                 }
             }
             
-            // 定位到Project按钮
+            Window.RelationButton(nested.PrefabPath, PrefabTrail.View.Owners, "查引用");
             if (GUILayout.Button("📁 Project", EditorStyles.miniButton, GUILayout.Width(70)))
             {
                 var obj = AssetDatabase.LoadAssetAtPath<GameObject>(nested.PrefabPath);
@@ -422,31 +438,31 @@ namespace UIProbe
             {
                 EditorGUILayout.Space(2);
                 
-                for (int i = 0; i < nested.NodePaths.Count; i++)
+                for (int i = 0; i < nested.Instances.Count; i++)
                 {
                     GUILayout.BeginHorizontal();
                     GUILayout.Space(60);
                     
                     // 路径显示
-                    EditorGUILayout.LabelField($"📍 {nested.NodePaths[i]}", EditorStyles.miniLabel);
+                    EditorGUILayout.LabelField($"📍 {nested.Instances[i].NodePath}", EditorStyles.miniLabel);
                     
                     GUILayout.FlexibleSpace();
                     
                     // 每个路径的定位按钮
                     if (GUILayout.Button("定位", EditorStyles.miniButton, GUILayout.Width(40)))
                     {
-                        LocateNestedInPrefab(parentPrefabPath, nested.NodePaths[i]);
+                        PrefabNodeLocator.Select(Window, _indexService, parentPrefabPath, nested.Instances[i]);
                     }
                     
                     GUILayout.EndHorizontal();
                 }
             }
-            else if (nested.InstanceCount == 1 && nested.NodePaths.Count > 0)
+            else if (nested.InstanceCount == 1 && nested.Instances.Count > 0)
             {
                 // 单个实例时，也显示路径（保持原有功能）
                 GUILayout.BeginHorizontal();
                 GUILayout.Space(40);
-                EditorGUILayout.LabelField($"📍 {nested.NodePaths[0]}", EditorStyles.miniLabel);
+                EditorGUILayout.LabelField($"📍 {nested.Instances[0].NodePath}", EditorStyles.miniLabel);
                 GUILayout.EndHorizontal();
             }
             
@@ -465,116 +481,6 @@ namespace UIProbe
             }
             
             GUILayout.EndVertical();
-        }
-        
-        /// <summary>
-        /// 在父预制体内定位嵌套实例
-        /// </summary>
-        private void LocateNestedInPrefab(string parentPrefabPath, string nodePath)
-        {
-            try
-            {
-                // 【修复】先检查并关闭当前打开的预制体舞台
-                var currentStage = PrefabStageUtility.GetCurrentPrefabStage();
-                if (currentStage != null)
-                {
-                    // 检查是否就是要打开的预制体
-                    if (currentStage.assetPath == parentPrefabPath)
-                    {
-                        // 已经打开了目标预制体，直接定位
-                        Transform currentRoot = currentStage.prefabContentsRoot.transform;
-                        Transform currentTarget = FindTransformByPath(currentRoot, nodePath);
-                        
-                        if (currentTarget != null)
-                        {
-                            Selection.activeGameObject = currentTarget.gameObject;
-                            EditorGUIUtility.PingObject(currentTarget.gameObject);
-                            EditorApplication.delayCall += () =>
-                            {
-                                SceneView.lastActiveSceneView?.FrameSelected();
-                            };
-                        }
-                        else
-                        {
-                            Debug.LogWarning($"未找到节点: {nodePath}");
-                        }
-                        return;
-                    }
-                    
-                    // 关闭当前预制体舞台，回到主舞台（不保存更改）
-                    StageUtility.GoToMainStage();
-                }
-                
-                // 加载父预制体
-                var parentPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(parentPrefabPath);
-                if (parentPrefab == null)
-                {
-                    Debug.LogWarning($"无法加载预制体: {parentPrefabPath}");
-                    return;
-                }
-                
-                // 打开预制体
-                var prefabStage = UnityEditor.SceneManagement.PrefabStageUtility.OpenPrefab(parentPrefabPath);
-                if (prefabStage == null)
-                {
-                    Debug.LogWarning($"无法打开预制体: {parentPrefabPath}");
-                    return;
-                }
-                
-                // 查找嵌套实例
-                Transform root = prefabStage.prefabContentsRoot.transform;
-                Transform target = FindTransformByPath(root, nodePath);
-                
-                if (target != null)
-                {
-                    // 选中并高亮显示
-                    Selection.activeGameObject = target.gameObject;
-                    EditorGUIUtility.PingObject(target.gameObject);
-                    
-                    // 展开Hierarchy中的父节点
-                    EditorApplication.delayCall += () =>
-                    {
-                        SceneView.lastActiveSceneView?.FrameSelected();
-                    };
-                }
-                else
-                {
-                    Debug.LogWarning($"未找到节点: {nodePath}");
-                }
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogError($"定位失败: {e.Message}");
-            }
-        }
-        
-        /// <summary>
-        /// 根据路径查找Transform
-        /// </summary>
-        private Transform FindTransformByPath(Transform root, string path)
-        {
-            if (string.IsNullOrEmpty(path)) return root;
-            
-            string[] parts = path.Split('/');
-            Transform current = root;
-            
-            foreach (string part in parts)
-            {
-                Transform found = null;
-                foreach (Transform child in current)
-                {
-                    if (child.name == part)
-                    {
-                        found = child;
-                        break;
-                    }
-                }
-                
-                if (found == null) return null;
-                current = found;
-            }
-            
-            return current;
         }
         
         /// <summary>
@@ -619,6 +525,7 @@ namespace UIProbe
             
             GUILayout.FlexibleSpace();
             
+            Window.RelationButton(childPrefabPath, PrefabTrail.View.Owners);
             if (GUILayout.Button("定位", EditorStyles.miniButton, GUILayout.Width(40)))
             {
                 var obj = AssetDatabase.LoadAssetAtPath<GameObject>(childPrefabPath);
@@ -637,6 +544,7 @@ namespace UIProbe
                 
                 EditorGUILayout.LabelField("←", GUILayout.Width(20));
                 
+                Window.RelationButton(parent.PrefabPath, PrefabTrail.View.Children);
                 if (GUILayout.Button(parent.PrefabName, EditorStyles.linkLabel, GUILayout.Width(200)))
                 {
                     var obj = AssetDatabase.LoadAssetAtPath<GameObject>(parent.PrefabPath);
@@ -673,51 +581,7 @@ namespace UIProbe
                     continue;
                 }
                 
-                // 获取预制体类型的引用
-                var prefabRefs = prefab.GetReferencesByType(AssetReferenceType.Prefab);
-                
-                if (prefabRefs.Count == 0)
-                {
-                    // 嵌套数量筛选：如果选择了"有嵌套"，则跳过没有嵌套的预制体
-                    if (nestingCountFilter >= 1)
-                    {
-                        continue;
-                    }
-                }
-                
-                // 【修复Bug】只统计直接嵌套的预制体（排除深层递归嵌套）
-                // 算法：对于每个预制体引用，检查其NodePath的所有父路径是否也是预制体引用
-                // 如果是，说明这是深层嵌套，应该排除
-                var pathToAsset = new Dictionary<string, string>(); // NodePath -> AssetPath
-                foreach (var r in prefabRefs)
-                {
-                    pathToAsset[r.NodePath] = r.AssetPath;
-                }
-                
-                var directPrefabRefs = new List<AssetReference>();
-                foreach (var r in prefabRefs)
-                {
-                    bool isDeepNested = false;
-                    string[] pathParts = r.NodePath.Split('/');
-                    
-                    // 检查所有父路径
-                    for (int i = 1; i < pathParts.Length; i++)
-                    {
-                        string parentPath = string.Join("/", pathParts.Take(i));
-                        if (pathToAsset.ContainsKey(parentPath))
-                        {
-                            // 父路径也是预制体，说明这是深层嵌套
-                            isDeepNested = true;
-                            break;
-                        }
-                    }
-                    
-                    if (!isDeepNested)
-                    {
-                        directPrefabRefs.Add(r);
-                    }
-                }
-                
+                var directPrefabRefs = prefab.DirectChildren;
                 // 按预制体名称分组统计
                 var groupedRefs = directPrefabRefs
                     .GroupBy(r => r.AssetPath)
@@ -726,7 +590,7 @@ namespace UIProbe
                         PrefabName = Path.GetFileNameWithoutExtension(g.Key),
                         PrefabPath = g.Key,
                         InstanceCount = g.Count(),
-                        NodePaths = g.Select(r => r.NodePath).ToList(),
+                        Instances = g.ToList(),
                         HasDeepNesting = false // 稍后检查
                     })
                     .OrderBy(n => n.PrefabName)
@@ -735,6 +599,7 @@ namespace UIProbe
                 int totalInstances = groupedRefs.Sum(n => n.InstanceCount);
                 
                 // 嵌套数量筛选
+                if (nestingCountFilter >= 1 && groupedRefs.Count == 0) continue;
                 if (nestingCountFilter == 2 && groupedRefs.Count < nestingCountMin)
                 {
                     continue;
@@ -770,10 +635,10 @@ namespace UIProbe
             foreach (var nested in nestedRefs)
             {
                 // 查找该嵌套预制体是否也引用了其他预制体
-                var deepPrefab = allPrefabs.FirstOrDefault(p => p.Path == nested.PrefabPath);
+                var deepPrefab = _indexService.Find(nested.PrefabPath);
                 if (deepPrefab != null)
                 {
-                    var deepRefs = deepPrefab.GetReferencesByType(AssetReferenceType.Prefab);
+                    var deepRefs = deepPrefab.DirectChildren.ToList();
                     if (deepRefs.Count > 0)
                     {
                         nested.HasDeepNesting = true;
@@ -808,38 +673,7 @@ namespace UIProbe
                     continue;
                 }
                 
-                var prefabRefs = prefab.GetReferencesByType(AssetReferenceType.Prefab);
-                
-                // 【修复Bug】只统计直接嵌套的预制体（排除深层递归嵌套）
-                var pathToAsset = new Dictionary<string, string>();
-                foreach (var r in prefabRefs)
-                {
-                    pathToAsset[r.NodePath] = r.AssetPath;
-                }
-                
-                var directPrefabRefs = new List<AssetReference>();
-                foreach (var r in prefabRefs)
-                {
-                    bool isDeepNested = false;
-                    string[] pathParts = r.NodePath.Split('/');
-                    
-                    for (int i = 1; i < pathParts.Length; i++)
-                    {
-                        string parentPath = string.Join("/", pathParts.Take(i));
-                        if (pathToAsset.ContainsKey(parentPath))
-                        {
-                            isDeepNested = true;
-                            break;
-                        }
-                    }
-                    
-                    if (!isDeepNested)
-                    {
-                        directPrefabRefs.Add(r);
-                    }
-                }
-                
-                foreach (var assetRef in directPrefabRefs)
+                foreach (var assetRef in prefab.DirectChildren)
                 {
                     if (!reverseNestingIndex.ContainsKey(assetRef.AssetPath))
                     {
@@ -1043,6 +877,7 @@ namespace UIProbe
                 
                 // 按修改数量降序排序
                 overrideInfoList = overrideInfoList.OrderByDescending(o => o.TotalOverrideCount).ToList();
+                overrideNeedsRefresh = false;
             }
             finally
             {
@@ -1161,6 +996,11 @@ namespace UIProbe
         /// </summary>
         private void DrawOverrideView()
         {
+            if (overrideNeedsRefresh)
+            {
+                EditorGUILayout.HelpBox("索引已更新，请点击「刷新数据」重新检测 Override。", MessageType.Info);
+                return;
+            }
             if (overrideInfoList.Count == 0)
             {
                 EditorGUILayout.HelpBox("没有检测到嵌套预制体有Override修改。\n\n提示：点击上方「🔄 刷新数据」按钮开始检测。", MessageType.Info);
@@ -1207,10 +1047,10 @@ namespace UIProbe
             GUILayout.FlexibleSpace();
             
             // 操作按钮
+            Window.RelationButton(info.ParentPrefabPath, PrefabTrail.View.Children);
             if (GUILayout.Button("打开", EditorStyles.miniButton, GUILayout.Width(40)))
             {
-                var obj = AssetDatabase.LoadAssetAtPath<GameObject>(info.ParentPrefabPath);
-                if (obj != null) AssetDatabase.OpenAsset(obj);
+                PrefabNodeLocator.Select(Window, _indexService, info.ParentPrefabPath, null);
             }
             
             if (GUILayout.Button("定位", EditorStyles.miniButton, GUILayout.Width(40)))
@@ -1314,3 +1154,4 @@ namespace UIProbe
         }
     }
 }
+#endif
