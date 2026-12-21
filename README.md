@@ -6,12 +6,12 @@
 
 一站式覆盖 **资源索引 · 质量检测 · 运行时调试 · 批量操作**，显著提升 UI 开发效率与质量。
 
-![version](https://img.shields.io/badge/version-v3.12.0-2ea44f)
+![version](https://img.shields.io/badge/version-v3.12.1-2ea44f)
 ![Unity](https://img.shields.io/badge/Unity-2019.4%2B-black?logo=unity&logoColor=white)
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![type](https://img.shields.io/badge/type-Editor%20Extension-orange)
 
-📖 **[使用手册](UserManual.md)** &nbsp;·&nbsp; 🆕 **[最新更新](#-最新更新-v3120)** &nbsp;·&nbsp; 🌐 **[GitHub](https://github.com/Kayungko/unity-UIProbe)**
+📖 **[使用手册](UserManual.md)** &nbsp;·&nbsp; 🆕 **[最新更新](#-最新更新-v3121)** &nbsp;·&nbsp; 🌐 **[GitHub](https://github.com/Kayungko/unity-UIProbe)**
 
 </div>
 
@@ -39,7 +39,9 @@
 
 ---
 
-## 🆕 最新更新 (v3.12.0)
+## 🆕 最新更新 (v3.12.1)
+
+新增按工程管理安装、增量 Prefab 索引和引用导航。更新包保存在工程外，使用 HUB 管理的工程请在 HUB 中升级或回滚。
 
 ### Prefab 显隐恢复与按钮射线缩放
 
