@@ -82,6 +82,8 @@ namespace UIProbe
             {
             EditorGUILayout.Space(5);
 
+            EditorGUILayout.LabelField("• 游戏截图与透明 UI (v3.12.2)", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("  - 完整画面保留 Game 原帧颜色，仅 UI 支持自定义尺寸和透明底，按钮与 F12 共用设置", EditorStyles.miniLabel);
             EditorGUILayout.LabelField("• Prefab 显隐恢复与按钮射线缩放 (v3.12.0)", EditorStyles.miniLabel);
             EditorGUILayout.LabelField("  - 记录并恢复 Prefab 节点的 activeSelf 显隐状态，仅处理仍能稳定匹配的节点", EditorStyles.miniLabel);
             EditorGUILayout.LabelField("  - 支持批量检测并调整按钮 Raycast Target 与缩放设置", EditorStyles.miniLabel);

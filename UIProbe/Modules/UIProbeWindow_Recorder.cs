@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using UnityEngine;
 using UnityEditor;
 using System.Collections.Generic;
@@ -382,9 +383,21 @@ namespace UIProbe
         
         private void CaptureGameViewScreenshot()
         {
-            // Use ScreenCapture to capture the game view
-            capturedScreenshot = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
-            capturedScreenshot = ScreenCapture.CaptureScreenshotAsTexture();
+            try
+            {
+                var target=ProbeCapture.GameTarget();
+                var pixels=ProbeCapture.ReadGame(target);
+                capturedScreenshot=new Texture2D(target.width,target.height,TextureFormat.RGBA32,false,!target.sRGB);
+                capturedScreenshot.SetPixels32(pixels);
+                capturedScreenshot.Apply(false,false);
+            }
+            catch (System.Exception ex)
+            {
+                if (capturedScreenshot) DestroyImmediate(capturedScreenshot);
+                capturedScreenshot=null;
+                captureScreenshot=false;
+                Debug.LogWarning("[UIProbe] 未取得 Game 原帧，记录将不含截图。"+ex.Message);
+            }
         }
         
         private void OnGUI()
@@ -443,4 +456,4 @@ namespace UIProbe
         }
     }
 }
-
+#endif

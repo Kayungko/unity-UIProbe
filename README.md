@@ -6,12 +6,12 @@
 
 一站式覆盖 **资源索引 · 质量检测 · 运行时调试 · 批量操作**，显著提升 UI 开发效率与质量。
 
-![version](https://img.shields.io/badge/version-v3.12.1-2ea44f)
+![version](https://img.shields.io/badge/version-v3.12.2-2ea44f)
 ![Unity](https://img.shields.io/badge/Unity-2019.4%2B-black?logo=unity&logoColor=white)
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![type](https://img.shields.io/badge/type-Editor%20Extension-orange)
 
-📖 **[使用手册](UserManual.md)** &nbsp;·&nbsp; 🆕 **[最新更新](#-最新更新-v3121)** &nbsp;·&nbsp; 🌐 **[GitHub](https://github.com/Kayungko/unity-UIProbe)**
+📖 **[使用手册](UserManual.md)** &nbsp;·&nbsp; 🆕 **[最新更新](#-最新更新-v3122)** &nbsp;·&nbsp; 🌐 **[GitHub](https://github.com/Kayungko/unity-UIProbe)**
 
 </div>
 
@@ -39,7 +39,13 @@
 
 ---
 
-## 🆕 最新更新 (v3.12.1)
+## 🆕 最新更新 (v3.12.2)
+
+- 「完整画面」按 Game 原帧保存，避免 Gamma 画面重复转色。
+- 「仅 UI」支持透明底和灰底，可跟随 UI 相机或自定义尺寸。按钮和 F12 使用同一套设置，截取 UI 时不再依赖 Game 原帧。
+- 静态界面可用双背景合成，动画可选单帧透明。详见[游戏截屏说明](UserManual.md)和[验收记录](Tests/Capture.md)。
+
+**v3.12.1 更新**
 
 新增按工程管理安装、增量 Prefab 索引和引用导航。更新包保存在工程外，使用 HUB 管理的工程请在 HUB 中升级或回滚。
 
@@ -240,7 +246,7 @@
 ## ✨ v3.1.0 功能
 
 ### 📸 游戏截屏工具重磅增强
-- **仅截UI层与双背景差值合成**: 通过自动控制 UI 相机连续进行两帧渲染（纯黑底 + 纯白底），并在内存中基于数学等式精确推算所有半透明特效区域的真实 Alpha 通道。彻底消除了此前包含特效（如 VFX / UIParticle）的 UI 在截图时产生的黑色块，输出完美带通道的 PNG 图片。
+- **仅截UI层与双背景差值合成**: 用黑、白两帧推算透明度。动画或特殊混合可能出现边缘差异。
 - **UI相机智能拾取**: 自动识别场景中 Tag="UICamera" 或 Culling Mask 仅渲染 UI 的专属相机进行截图剥离。
 - **界面体验修复**: 修复了截屏界面的左右排版问题，完美自适应当前窗口宽度。
 
@@ -457,10 +463,9 @@
 
 ### 游戏截屏功能 📸
 - **Play 模式截屏**：在运行时对游戏画面进行高质量截屏
-- **灵活分辨率设置**：支持游戏分辨率或自定义分辨率（含 1080p、720p、2K、4K 快捷预设）
-- **超采样支持**：1x-4x 超采样倍数，显著提升截图质量和清晰度
-- **透明背景截屏**：实验性透明背景功能，适合 UI 元素截图
-- **快捷键操作**：F12 快速截屏，无需中断游戏
+- **完整画面**按 Game 原尺寸 1× 输出。仅 UI 和场景 / 预制体可指定宽高及 1～4 倍输出倍率。
+- **透明背景**支持独立 UI 相机，单帧透明需要材质正确写入 Alpha。
+- **快捷键**在游戏截屏页按 F12，使用当前模式和尺寸保存。
 - **自动存储管理**：自动保存到 `UIProbe/Screenshots/` 文件夹，时间戳命名防止覆盖
 - **便捷查看**：一键打开截图文件夹或直接查看最新截图
 
